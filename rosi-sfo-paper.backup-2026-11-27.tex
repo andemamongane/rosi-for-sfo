@@ -1,0 +1,1179 @@
+% =====================================================================
+%  Robust Satisfaction Intervals for Signal First-Order Logic
+%  PAPER DRAFT -- outline with statements, proof plans and TODOs
+%
+%  How to use this draft
+%   - \todo{...}   : work to do (rendered in red).
+%   - \status{...} : where each result stands; delete before submission.
+%       known  = proved in prior work (cite it)
+%       easy   = short proof, sketched here; write it out
+%       new    = real work; proof plan given
+%       open   = unknown whether true; may be dropped or left as future work
+%   - Item labels (D1, T5, A2, ...) match the companion primer
+%     (rosi-sfo-primer.tex). Keep them as \label keys while drafting.
+%   - For an LNCS venue (RV, FORMATS): \documentclass[runningheads]{llncs},
+%     delete the theorem definitions below, and use \bibliographystyle{splncs04}.
+% =====================================================================
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+% ---------- theorem environments ----------
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{assumption}[theorem]{Assumption}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newenvironment{proofsketch}{\par\noindent\textit{Proof sketch.}\ }{\hfill$\triangleleft$\par\medskip}
+
+% ---------- drafting macros ----------
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO:} #1\textbf{]}}}
+\newcommand{\status}[1]{\textcolor{gray}{\small[\textsf{#1}]}}
+% written-out proofs of the "easy" items, rendered in dark green
+\definecolor{darkgreen}{RGB}{0,100,0}
+\newenvironment{gproof}[1][\proofname]{\begin{proof}[#1]\leavevmode\color{darkgreen}}{\end{proof}}
+
+% ---------- notation ----------
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Rext}{\overline{\mathbb{R}}}
+\newcommand{\T}{\mathbb{T}}
+\newcommand{\sem}[1]{[\![#1]\!]}
+\newcommand{\rob}{\mu}
+\newcommand{\Comp}{\mathcal{C}}
+\newcommand{\Lip}{\mathrm{Lip}}
+\newcommand{\Step}{\mathrm{Step}}
+\newcommand{\Env}{E}
+\newcommand{\lo}{\ell}
+\newcommand{\up}{\upsilon}
+\newcommand{\lohat}{\hat{\ell}}
+\newcommand{\uphat}{\hat{\upsilon}}
+\newcommand{\Hp}{H^{+}}
+\newcommand{\Hm}{H^{-}}
+\newcommand{\Past}{\Pi}
+\newcommand{\off}{\mathrm{off}}
+
+\title{Dynamics-Informed Robust Satisfaction Intervals for Signal First-Order Logic}
+\author{Andema Mongane}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+% =====================================================================
+\begin{abstract}
+Signal First-Order Logic (SFO) extends signal temporal logic (STL) specifications for first-order quantification over time and value variables. Recent robustness based semantics and procedures developed by Chalupa et al resulted in an online monitoring algorithm which is exact, but reports the robustness of a property at a delay induced by its forward horizon, i.e, the robustness at time $t$ cannot be known at time $t + \Hp$.
+
+Monitoring the upper and lower robustness bounds of the completed trace has required full knowledge of the complete prefix, which has been solved for STL via the Robust Satisfaction Interval (RoSI) algorithm, but for SFO, there has been no analogous method.
+
+We propose a dynamics informed method for lifting robust satisfaction intervals from STL to SFO, where at every step, for every evaluation time whose window is still open, we report the interval of robusness values attainable by any continuation of the observed signal that respects the given value and slope bounds.
+
+We prove that these intervals yield sound verdicts, shrink monotonically and converge to the exact robustness by time $t + \Hp$. We also provide an exact algorithm for step-shaped continuations and a sound polyhedral over-approximation for Lipschitz continuations.
+
+We also provide a benchmark on SFO specifications made on a swarm of drones, and demonstrate the convergence of our monitor on Chalupa's own benchmark.
+\end{abstract}
+
+% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+\paragraph{Context.}
+\todo{Runtime monitoring of cyber-physical systems; online versus
+offline; STL~\cite{maler2004} and its robustness
+semantics~\cite{fainekos2009,donze2010}; why robustness is useful
+(margins, falsification, control).}
+
+\paragraph{Partial traces.}
+\todo{An online monitor only sees a prefix; most properties look ahead.
+Three-valued verdicts on truncated traces~\cite{eisner2003,bauer2011}.
+Robust satisfaction intervals~\cite{deshmukh2017}: report the range of
+robustness over all continuations; early verdicts; early termination of
+simulations.}
+
+\paragraph{Beyond STL.}
+\todo{Properties STL cannot express: comparing a signal with its own
+past, stabilization around an unknown level, rate bounds, reused
+durations. SFO~\cite{bakhirkin2018} expresses them. Give one example
+formula.}
+
+\paragraph{The gap.}
+Chalupa et al.~\cite{chalupa2026} monitor bounded-response SFO online by
+\emph{pastification}: shifting the formula back by its forward horizon
+$\Hp$ so that it only reads the past. The output is exact, but always
+delayed by $\Hp$, even when the observed prefix already determines the
+outcome. No predictive, interval-valued monitor exists for
+SFO.
+
+\paragraph{Contributions.}
+\begin{enumerate}
+  \item A robust satisfaction interval semantics for SFO, parameterized
+        by a class of admissible continuations, with soundness of
+        verdicts, monotone refinement, and convergence to the robustness
+        reported by pastification (Sect.~\ref{sec:semantics}).
+  \item An exact algorithm for step-shaped continuations, obtained by
+        treating future samples as parameters in the polyhedral monitor
+        of~\cite{chalupa2026} (Sect.~\ref{sec:exact}).
+  \item A sound over-approximation based on Lipschitz envelopes, a
+        characterization of its sources of imprecision, and a proof that
+        it is exact for single-polarity formulas
+        (Sect.~\ref{sec:approx}).
+  \item An online algorithm computing the approximation with polyhedra,
+        and its correctness and cost (Sect.~\ref{sec:algorithms}).
+  \item An implementation and evaluation on the benchmarks
+        of~\cite{chalupa2026} (Sect.~\ref{sec:experiments}).
+\end{enumerate}
+
+\paragraph{Running example.}
+\todo{Introduce Example~\ref{ex:running} here with a figure: observed
+prefix, envelope, verdict times under the Lipschitz class, the
+bounds-only class, and pastification.}
+
+% =====================================================================
+\section{Preliminaries}
+\label{sec:prelim}
+
+We recall SFO and its robustness semantics following~\cite{chalupa2026}.
+
+\paragraph{Signals and traces.}
+A \emph{signal} is a function $\T \to \R$ on an interval
+$\T \subseteq \R$. Formulas refer to signals through a finite set $F$ of
+\emph{function symbols}. A \emph{trace} $w$ assigns a signal
+$\sem{f}_w : \T \to \R$ to each $f \in F$. Signals are sampled with
+period $\Delta$ and linearly interpolated~\cite{chalupa2026}. Variables
+are partitioned into time variables and value variables; a valuation
+$\nu$ maps variables to reals, and $\nu[x \leftarrow a]$ updates $x$ to
+$a$. For a term $\theta$, $\sem{\theta}_{w,\nu}$ denotes its value under
+trace $w$ and valuation $\nu$; in particular
+$\sem{f(\tau)}_{w,\nu} = \sem{f}_w(\sem{\tau}_{w,\nu})$.
+
+\begin{definition}[Syntax~\cite{chalupa2026}]
+\label{def:syntax}
+\begin{align*}
+\varphi &::= \theta < \theta \mid \neg\varphi \mid \varphi \lor \varphi
+          \mid \exists r \in R.\,\varphi \mid \exists s \in I.\,\varphi
+  &\theta &::= \rho \mid \tau\\
+\rho &::= r \mid f(\tau) \mid n \mid \rho - \rho \mid \rho + \rho
+  &\tau &::= s \mid n \mid \tau - \tau \mid \tau + \tau
+\end{align*}
+where $R, I$ are intervals with rational endpoints and
+$n \in \mathbb{Q}$. Derived connectives are as usual.
+\end{definition}
+
+\begin{definition}[Robustness~\cite{chalupa2026}]
+\label{def:rob}
+\begin{align*}
+\rob(w,\nu,\theta_1 < \theta_2) &= \sem{\theta_2}_{w,\nu} - \sem{\theta_1}_{w,\nu}
+ & \rob(w,\nu,\neg\varphi) &= -\rob(w,\nu,\varphi)\\
+\rob(w,\nu,\varphi_1 \lor \varphi_2) &= \max\{\rob(w,\nu,\varphi_1),\rob(w,\nu,\varphi_2)\}
+ & \rob(w,\nu,\exists x \in J.\,\varphi) &= \sup_{a \in J} \rob(w,\nu[x \leftarrow a],\varphi)
+\end{align*}
+\end{definition}
+
+\begin{theorem}[{Soundness of robustness~\cite[Thm.~1]{chalupa2026}}]
+\label{thm:robsound}
+\status{known}
+If $\rob(w,\nu,\varphi) > 0$ then $w,\nu \models \varphi$; if
+$\rob(w,\nu,\varphi) < 0$ then $w,\nu \not\models \varphi$.
+\end{theorem}
+
+\paragraph{Temporal formulas and horizons.}
+A formula is \emph{temporal} if it has a unique free time variable $t$
+and every read has the form $f(t + \delta)$ with $t$ not free in
+$\delta$; it is \emph{bounded-response} if all time-quantifier
+intervals are bounded. The forward and backward horizons
+$\Hp(\varphi)$, $\Hm(\varphi)$ bound the offsets of all reads
+\cite[Def.~5]{chalupa2026}. We write $\rob(w, t_0, \varphi)$ for the
+robustness with $t \mapsto t_0$.
+
+\paragraph{Pastification and the pastified monitor.}
+$\Past_h(\varphi) = \varphi[t \mapsto t - h]$. For $h \ge \Hp(\varphi)$,
+$\Past_h(\varphi)$ reads only the past and is equisatisfiable with
+$\varphi$ under the shift $t \mapsto t + h$
+\cite[Thm.~2]{chalupa2026}. The monitor of~\cite{chalupa2026} represents
+signals and robustness as unions of convex polyhedra, eliminates
+quantifiers by parametric linear programming (\textup{\textsc{EliminateBySup}},
+\textup{\textsc{PlpMaximize}}), and outputs the exact robustness of a
+past-time formula on each new segment \cite[Thm.~3]{chalupa2026}.
+\todo{Half-page summary of Algs.~2--5 of~\cite{chalupa2026}, since our
+algorithms modify them.}
+
+\paragraph{Definedness.}
+Under the convention of~\cite[Remark~1]{chalupa2026}, a read outside the
+trace domain makes robustness undefined, and quantifiers range over
+defined instantiations only. \todo{Explain why this is unsuitable for
+prediction (it silently evaluates future windows on their observed
+part), and that we instead treat reads after the current time as
+unknown (Sect.~\ref{sec:semantics}).}
+
+\begin{example}[Running example]
+\label{ex:running}
+One signal $x$, $\Delta = 1$, and
+$\psi(t) = \exists c \in [0,2].\ \forall d \in [0,2].\ 7 \le x(t + c + d)$,
+so $\rob(w,t,\psi) = \sup_{c}\min_{s \in [t+c, t+c+2]} x(s) - 7$,
+$\Hp = 4$, $\Hm = 0$. Assumed bounds: $x \in [0, 10]$, slope at most $1$.
+\todo{Scenario A: samples $6.5, 7.5, 8.5, 9, 9$; verdict ``satisfied''
+at $T = 2$ (Lipschitz), $T = 3$ (bounds only), $T = 4$ (pastified).
+Scenario B: samples $6.5, 5.5, 5, \dots$; verdict ``violated'' at
+$T = 1$, $2$, $4$ respectively. The hand computations are in the
+primer, Sect.~9.3.}
+\end{example}
+
+% =====================================================================
+\section{Robust Satisfaction Intervals for SFO}
+\label{sec:semantics}
+
+Throughout, $\varphi$ is a temporal bounded-response formula, $T$ is the
+current time (a multiple of $\Delta$), $w_{[0,T]}$ the observed prefix,
+and evaluation times satisfy $t \ge \Hm(\varphi)$.
+
+\subsection{Completion classes}
+
+\begin{definition}[Completion class; D1]
+\label{def:completions}
+A \emph{completion} of $w_{[0,T]}$ is a trace on
+$[0, T + \Hp(\varphi)]$ or longer that agrees with $w$ on $[0, T]$. A
+\emph{completion class} $\Comp_T$ is a set of completions. We use:
+\begin{itemize}
+  \item the \emph{Lipschitz class} $\Lip_T(m, M, L)$: for each $f \in F$,
+        the continuation $g_f$ satisfies $g_f(T) = \sem{f}_w(T)$,
+        $m_f \le g_f \le M_f$, and
+        $|g_f(s) - g_f(s')| \le L_f|s - s'|$ for $s, s' \ge T$; with
+        $L_f = \infty$ this is the \emph{bounds-only class};
+  \item the \emph{step class} $\Step_T(U)$: $g_f$ is constant equal to
+        $u_{f,j}$ on $[T + j\Delta, T + (j+1)\Delta)$, $j \ge 0$, with
+        $u_{f,0} = \sem{f}_w(T)$ and $u \in U$ for a polytope $U$.
+\end{itemize}
+\end{definition}
+
+\begin{definition}[Adequacy and prefix-closure; D2]
+\label{def:adequacy}
+$\Comp_T$ is \emph{adequate} for a system if the trace the system
+produces belongs to $\Comp_T$. A family $(\Comp_T)_T$ is
+\emph{prefix-closed} if $\Comp_{T'} \subseteq \Comp_T$ for $T' > T$
+whenever $w$ restricted to $(T, T']$ is consistent with the class.
+\end{definition}
+
+\begin{remark}
+\label{rem:adequacy}
+$\Lip_T$ is adequate for linearly interpolated data whose samples respect
+the bounds with consecutive differences at most $L_f\Delta$, and the
+family is prefix-closed (triangle inequality at the junction).
+$\Step_T$ is \emph{not} adequate for linearly interpolated data; it is
+adequate for step-shaped signals (Boolean modes, set-points).
+A monitor should flag observed data that violates the assumptions.
+\end{remark}
+\begin{lemma}[Prefix-closure]
+\label{lem:prefixclosed}
+{\color{darkgreen}Let $T' > T$.
+\begin{enumerate}[label=(\roman*)]
+  \item \emph{Lipschitz class.} Suppose that for each $f \in F$ the observed
+        signal on $[T, T']$ satisfies $m_f \le \sem{f}_w(s) \le M_f$ and
+        $|\sem{f}_w(s) - \sem{f}_w(s')| \le L_f|s - s'|$ for all
+        $s, s' \in [T, T']$. Then
+        $\Lip_{T'}(m, M, L) \subseteq \Lip_T(m, M, L)$.
+  \item \emph{Step class.} Let each $U_T$ be given by the time-invariant
+        constraints $m_f \le u_{f,j} \le M_f$ and
+        $|u_{f,j+1} - u_{f,j}| \le D_f$ for all $j \ge 0$, and let
+        $T' = T + k\Delta$. Suppose $w$ is step-shaped on $[T, T']$, with
+        value $a_{f,j}$ on $[T + j\Delta, T + (j+1)\Delta)$ for
+        $0 \le j < k$. Set $a_{f,k} = \sem{f}_w(T')$, and suppose
+        $a_{f,0}, \dots, a_{f,k}$ satisfy the same box and jump
+        constraints. Then
+        $\Step_{T'}(U_{T'}) \subseteq \Step_T(U_T)$.
+\end{enumerate}
+In particular, both families are prefix-closed in the sense of
+Definition~\ref{def:adequacy}.}
+\end{lemma}
+\begin{gproof}
+\emph{(i) Lipschitz class.}
+Let $w'' \in \Lip_{T'}(m, M, L)$ with continuations $g'_f$ on
+$[T', \infty)$. Then $w''$ agrees with $w$ on $[0, T'] \supseteq [0, T]$.
+Its continuation from $T$ is $h_f = \sem{f}_w$ on $[T, T']$ and
+$h_f = g'_f$ on $[T', \infty)$. These agree at $T'$ because
+$g'_f(T') = \sem{f}_w(T')$, and $h_f(T) = \sem{f}_w(T)$. Both parts satisfy
+the value bounds. For the slope bound, take $T \le s \le s'$. If both
+points lie in $[T, T']$ or both in $[T', \infty)$, the bound holds by
+assumption. Otherwise $s \le T' \le s'$, and
+\[
+|h_f(s') - h_f(s)| \le |g'_f(s') - g'_f(T')| + |\sem{f}_w(T') - \sem{f}_w(s)|
+\le L_f(s' - T') + L_f(T' - s) = L_f(s' - s).
+\]
+Hence $w'' \in \Lip_T(m, M, L)$. For $L_f = \infty$ there is no slope
+condition to check.
+
+\emph{(ii) Step class.} Prefix-closure for this class depends on how the
+polytopes $U_T$ are chosen for different $T$; the lemma fixes the natural
+time-invariant family. A completion in $\Step_{T'}(U_{T'})$ has samples $u'$ with
+$u'_{f,0} = a_{f,k}$. Viewed from $T$, it is the step completion with
+samples $u = (a_{f,0}, \dots, a_{f,k-1}, u'_{f,0}, u'_{f,1}, \dots)$,
+and $u_{f,0} = a_{f,0} = \sem{f}_w(T)$. Every box constraint on $u$ holds,
+either by consistency or because $u' \in U_{T'}$. Every jump constraint
+involves two consecutive entries that are either both observed (this
+includes the junction pair $a_{f,k-1}, a_{f,k} = u'_{f,0}$) or both
+in $u'$. So $u \in U_T$. For a general family, the condition needed is
+exactly this one: concatenating consistent observed samples with any
+$u' \in U_{T'}$ yields a point of $U_T$.
+\end{gproof}
+
+\subsection{The interval and its basic properties}
+
+\begin{definition}[Robust satisfaction interval; D3]
+\label{def:rosi}
+\[
+\lo_T(t) = \inf_{w' \in \Comp_T} \rob(w', t, \varphi),
+\qquad
+\up_T(t) = \sup_{w' \in \Comp_T} \rob(w', t, \varphi).
+\]
+Reads after $T$ are answered by the completion; reads before $0$ follow
+the definedness convention of~\cite{chalupa2026}.
+\end{definition}
+
+\begin{theorem}[Verdict soundness; T1]
+\label{thm:verdict}
+\status{easy}
+If $\lo_T(t) > 0$, every $w' \in \Comp_T$ satisfies $w', t \models
+\varphi$; if $\up_T(t) < 0$, every $w' \in \Comp_T$ violates $\varphi$
+at $t$. If $\Comp_T$ is adequate, the same holds for the produced trace.
+\end{theorem}
+\begin{gproof}
+Suppose $\lo_T(t) > 0$ and let $w' \in \Comp_T$. Because $\lo_T(t)$ is a
+lower bound of $\{\rob(w'', t, \varphi) : w'' \in \Comp_T\}$, we have
+$\rob(w', t, \varphi) \ge \lo_T(t) > 0$. Theorem~\ref{thm:robsound},
+applied to $w'$ and a valuation with $t \mapsto t$, gives
+$w', t \models \varphi$. Symmetrically, if $\up_T(t) < 0$ then
+$\rob(w', t, \varphi) \le \up_T(t) < 0$ for every $w' \in \Comp_T$, so
+$w', t \not\models \varphi$. If $\Comp_T$ is adequate, the produced trace
+is one of these $w'$, so both statements apply to it. (If
+$\Comp_T = \emptyset$, the statements are vacuous.)
+\end{gproof}
+
+\begin{theorem}[Monotone refinement; T2]
+\label{thm:monotone}
+\status{easy}
+If $(\Comp_T)_T$ is prefix-closed and $T' > T$, then
+$[\lo_{T'}(t), \up_{T'}(t)] \subseteq [\lo_T(t), \up_T(t)]$.
+\end{theorem}
+\begin{gproof}
+By prefix-closure (Definition~\ref{def:adequacy}), and with the standing
+hypothesis that the data observed on $(T, T']$ is consistent with the
+class, $\Comp_{T'} \subseteq \Comp_T$. Write
+$S' = \{\rob(w', t, \varphi) : w' \in \Comp_{T'}\}$ and
+$S = \{\rob(w', t, \varphi) : w' \in \Comp_T\}$. Then $S' \subseteq S$.
+Every lower bound of $S$ is a lower bound of $S'$, so
+$\lo_T(t) = \inf S \le \inf S' = \lo_{T'}(t)$. Dually,
+$\up_{T'}(t) = \sup S' \le \sup S = \up_T(t)$. Hence
+$\lo_T(t) \le \lo_{T'}(t)$ and $\up_{T'}(t) \le \up_T(t)$, which is the
+claimed inclusion. (If $\Comp_{T'} = \emptyset$, then
+$\lo_{T'}(t) = +\infty$, $\up_{T'}(t) = -\infty$, and the interval at
+$T'$ is empty.) Completions in $\Comp_{T'}$ are defined on a longer
+domain than those in $\Comp_T$. This does not matter, because by
+Lemma~\ref{lem:locality} the value $\rob(w', t, \varphi)$ depends only on
+$[t - \Hm, t + \Hp] \subseteq [0, T + \Hp]$.
+\end{gproof}
+
+\begin{lemma}[Locality; L3]
+\label{lem:locality}
+\status{easy}
+$\rob(w, t, \varphi)$ depends only on $w$ restricted to
+$[t - \Hm(\varphi), t + \Hp(\varphi)]$.
+\end{lemma}
+% Original sketch: induction on \varphi; every read under every valuation
+% consistent with the quantifier ranges falls in the window by [Def. 5].
+\begin{gproof}
+Fix $t_0 \ge \Hm(\varphi)$, let $W = [t_0 - \Hm(\varphi), t_0 + \Hp(\varphi)]$,
+and let $w_1, w_2$ be traces defined on (at least) $W$ with
+$\sem{f}_{w_1}(s) = \sem{f}_{w_2}(s)$ for all $f \in F$ and $s \in W$.
+
+Call a valuation $\nu$ \emph{admissible} for an occurrence of a
+subformula or term of $\varphi$ if $\nu(t) = t_0$ and every variable bound
+above that occurrence is assigned a value in its quantifier range. By the
+definition of the horizons~\cite[Def.~5]{chalupa2026}:
+\begin{itemize}
+  \item[(H)] for every read $f(t + \delta)$ of $\varphi$ and every $\nu$
+        admissible for it, $-\Hm(\varphi) \le \sem{\delta}_\nu \le
+        \Hp(\varphi)$, so $\sem{t + \delta}_\nu \in W$.
+\end{itemize}
+(Time terms contain no reads, so $\sem{\delta}_\nu$ does not depend on
+the trace.)
+
+\emph{Terms.} For every term $\theta$ of $\varphi$ and every admissible
+$\nu$, $\sem{\theta}_{w_1,\nu} = \sem{\theta}_{w_2,\nu}$. We argue by
+induction on $\theta$. Variables, constants and time terms do not depend
+on the trace. Sums and differences follow from the induction hypothesis.
+For a read, $\varphi$ is temporal, so the read has the form
+$f(t + \delta)$. By (H), $s = \sem{t+\delta}_\nu \in W$, and
+$\sem{f}_{w_1}(s) = \sem{f}_{w_2}(s)$.
+
+\emph{Formulas.} For every subformula $\psi$ and every $\nu$ admissible
+for $\psi$, $\rob(w_1, \nu, \psi) = \rob(w_2, \nu, \psi)$. We argue by
+induction on $\psi$, using Definition~\ref{def:rob}. For an atom, both
+sides are the difference of equal term values. For $\neg$ and $\lor$,
+each side applies the same operation ($-$ or $\max$) to equal arguments.
+For $\exists x \in J.\,\psi'$: for every $a \in J$, the valuation
+$\nu[x \leftarrow a]$ is admissible for $\psi'$, so by the induction
+hypothesis the two families $(\rob(w_i, \nu[x\leftarrow a], \psi'))_{a
+\in J}$ coincide, and so do their suprema.
+
+Definedness under~\cite[Remark~1]{chalupa2026} also agrees: by (H) every
+read is at a time in $W$, where both traces are defined. Applying the
+claim to $\psi = \varphi$ with $\nu(t) = t_0$ proves the lemma.
+
+\emph{Remark.} The correctness theorem for past-time
+formulas~\cite[Thm.~3]{chalupa2026} uses only the backward half of this
+statement, because for pSFO $\Hp = 0$. We need both halves.
+\end{gproof}
+
+\begin{lemma}[Quantitative pastification; L4]
+\label{lem:qpast}
+\status{easy}
+For $h \ge \Hp(\varphi)$,
+$\rob(w, \nu, \varphi) = \rob(w, \nu', \Past_h(\varphi))$ where
+$\nu'(t) = \nu(t) + h$ and $\nu'(x) = \nu(x)$ otherwise.
+\end{lemma}
+% Original sketch: reuse the term identity from the proof of [Thm. 2];
+% then induction on \varphi.
+\begin{gproof}
+We assume, renaming bound variables if needed, that $t$ is never bound
+in $\varphi$. Then the substitution $t \mapsto t - h$ is capture-free,
+and $\Past_h$ commutes with every connective:
+$\Past_h(\neg\psi) = \neg\Past_h(\psi)$,
+$\Past_h(\psi_1 \lor \psi_2) = \Past_h(\psi_1) \lor \Past_h(\psi_2)$, and
+$\Past_h(\exists x \in J.\,\psi) = \exists x \in J.\,\Past_h(\psi)$.
+
+\emph{Terms.} For every term $\theta$ and every valuation $\nu$, with
+$\nu'$ defined as in the statement,
+$\sem{\theta[t \mapsto t - h]}_{w,\nu'} = \sem{\theta}_{w,\nu}$. This is
+the identity used in the proof of~\cite[Thm.~2]{chalupa2026}. We argue
+by induction on $\theta$. For $\theta = t$:
+$\sem{t - h}_{\nu'} = \nu(t) + h - h = \nu(t)$. For a variable
+$x \ne t$: $\nu'(x) = \nu(x)$. Constants are unchanged. Sums and
+differences follow from the induction hypothesis. For a read:
+$\sem{f(\tau[t\mapsto t-h])}_{w,\nu'} =
+\sem{f}_w(\sem{\tau[t \mapsto t-h]}_{\nu'}) = \sem{f}_w(\sem{\tau}_\nu)
+= \sem{f(\tau)}_{w,\nu}$.
+
+\emph{Formulas.} We prove $\rob(w,\nu,\psi) = \rob(w,\nu',\Past_h(\psi))$
+for every subformula $\psi$ and every $\nu$, by induction on $\psi$,
+using Definition~\ref{def:rob}. Atoms follow from the term identity.
+Negation and disjunction apply $-$ and $\max$ to arguments that are
+equal by the induction hypothesis. For $\exists x \in J.\,\psi$: since
+$x \ne t$, $(\nu[x \leftarrow a])' = \nu'[x \leftarrow a]$, so
+\[
+\rob(w,\nu',\Past_h(\exists x \in J.\,\psi))
+= \sup_{a \in J}\rob(w,\nu'[x\leftarrow a],\Past_h(\psi))
+= \sup_{a \in J}\rob(w,\nu[x\leftarrow a],\psi)
+= \rob(w,\nu,\exists x \in J.\,\psi).
+\]
+Every read is made at the same time on both sides, so definedness
+under~\cite[Remark~1]{chalupa2026} is also preserved, and quantifiers
+range over the same defined instantiations.
+
+The identity holds for every $h$. The hypothesis $h \ge \Hp(\varphi)$ is
+used only to make $\Past_h(\varphi)$ a past-time formula, which is what
+the monitor of~\cite{chalupa2026} requires.
+\end{gproof}
+
+\begin{theorem}[Convergence; T5]
+\label{thm:convergence}
+\status{easy}
+If $T \ge t + \Hp(\varphi)$, then $\lo_T(t) = \up_T(t) = \rob(w, t,
+\varphi)$, which equals the output of the monitor of~\cite{chalupa2026}
+for $\Past_{\Hp}(\varphi)$ at time $t + \Hp(\varphi)$.
+\end{theorem}
+% Original sketch: Lemma L3 (all completions agree on the window);
+% Lemma L4 and [Thm. 3] identify the value.
+\begin{gproof}
+Let $W = [t - \Hm(\varphi), t + \Hp(\varphi)]$. Since $t \ge \Hm(\varphi)$
+and $T \ge t + \Hp(\varphi)$, we have $W \subseteq [0, T]$. Every
+$w' \in \Comp_T$ agrees with $w$ on $[0, T]$, hence on $W$. By
+Lemma~\ref{lem:locality}, $\rob(w', t, \varphi) = \rob(w, t, \varphi)$,
+where the right-hand side depends only on the observed prefix. So
+$\{\rob(w', t, \varphi) : w' \in \Comp_T\} = \{\rob(w, t, \varphi)\}$,
+provided $\Comp_T \neq \emptyset$. This holds whenever $\Comp_T$ is
+adequate, and for $\Lip_T$ whenever $m_f \le \sem{f}_w(T) \le M_f$
+(take the constant continuation). Therefore
+$\lo_T(t) = \up_T(t) = \rob(w, t, \varphi)$.
+
+For the second claim, apply Lemma~\ref{lem:qpast} with
+$h = \Hp(\varphi)$: $\rob(w, t, \varphi) =
+\rob(w, t + \Hp, \Past_{\Hp}(\varphi))$. Every read of
+$\Past_{\Hp}(\varphi)$ at time $t + \Hp$ is at a time in $W$, which is
+observed, so the definedness convention of~\cite{chalupa2026} plays no
+role. By~\cite[Thm.~3]{chalupa2026}, the monitor outputs exactly this
+robustness of the past-time formula $\Past_{\Hp}(\varphi)$ on the
+segment containing $t + \Hp$.
+\end{gproof}
+
+\begin{definition}[Time to verdict]
+\label{def:ttv}
+$\mathrm{TTV}(t) = \min\{T \ge t : \lo_T(t) > 0 \text{ or } \up_T(t) <
+0\}$, compared with $t + \Hp(\varphi)$. By Theorem~\ref{thm:convergence},
+$\mathrm{TTV}(t) \le t + \Hp$ whenever $\rob(w,t,\varphi) \ne 0$.
+\end{definition}
+
+% =====================================================================
+\section{Exact Computation for Step Completions}
+\label{sec:exact}
+
+\begin{lemma}[Finite parametrization; L6]
+\label{lem:param}
+\status{new}
+Under $\Step_T(U)$, $\rob(w', t, \varphi)$ is a piecewise-affine function
+$R(t, u)$ over finitely many polyhedra in $(t, u)$, and
+\textup{\textsc{FormulaRobust}} of~\cite{chalupa2026} computes it when each future
+piece is the polyhedron
+$\{T + j\Delta \le t_f < T + (j+1)\Delta,\ v_f = u_{f,j}\}$ and the
+$u_{f,j}$ are treated as parameters.
+\end{lemma}
+\begin{proofsketch}
+The future pieces are linear in $(t_f, v_f, u)$. Re-examine the
+correctness lemmas for \textup{\textsc{Term}}, \textup{\textsc{FormulaRobust}},
+\textup{\textsc{EliminateBySup}} and \textup{\textsc{PlpMaximize}}
+\cite[App.~A.3]{chalupa2026} with $u$ among the parameters $Y$.
+\todo{Check the dominated-point removal (line 8 of their Alg.~4) and the
+normalization step with the larger parameter space.}
+\end{proofsketch}
+
+\begin{remark}[Linear interpolation]
+Under linear interpolation, a future value at time $\tau$ in
+$[t_j, t_{j+1}]$ is $u_j + (\tau - t_j)(u_{j+1} - u_j)/\Delta$, a product
+of unknowns when $\tau$ depends on quantified variables. This leaves
+linear arithmetic, which is why Lemma~\ref{lem:param} is restricted to
+step completions.
+\end{remark}
+
+\begin{algorithm}[ht]
+\caption{Exact interval for step completions (A1)}
+\label{alg:exact}
+\begin{algorithmic}[1]
+\Require temporal bounded-response $\varphi$; signal pieces $P_f$
+  observed up to $T$; polytope $U$; evaluation domain $P_d$
+\Ensure $(P_\ell, v_\ell)$ and $(P_\upsilon, v_\upsilon)$ encoding
+  $\lo_T$ and $\up_T$ on $P_d$
+\For{$f \in F$, $j = 1, \dots, k$}
+  \State $P_f \gets P_f \sqcup \{T + j\Delta \le t_f < T + (j+1)\Delta,\ v_f = u_{f,j}\}$
+\EndFor
+\State $(P, v) \gets \Call{FormulaRobust}{\varphi, P_d \sqcap U}$
+  \Comment{\cite[Alg.~2]{chalupa2026}, unchanged}
+\State $(P_\upsilon, v_\upsilon) \gets (P, v)$;\ \ $(P_\ell, v_\ell) \gets (P, v)$
+\For{each future sample variable $u_{f,j}$}
+  \State $(P_\upsilon, v_\upsilon) \gets \Call{EliminateBySup}{P_\upsilon, v_\upsilon, u_{f,j}}$
+  \State $(P_\ell, v_\ell) \gets \Call{EliminateByInf}{P_\ell, v_\ell, u_{f,j}}$
+    \Comment{dual of \cite[Alg.~4--5]{chalupa2026}}
+\EndFor
+\State \Return $(P_\ell, v_\ell), (P_\upsilon, v_\upsilon)$
+\end{algorithmic}
+\end{algorithm}
+
+\todo{Specify \textup{\textsc{EliminateByInf}}: in \textup{\textsc{PlpMinimize}} the
+optimum of $\alpha x + \beta$ is at the lower bound if $\alpha > 0$ and
+at the upper bound if $\alpha < 0$; unbounded sides give $-\infty$;
+dominated-point removal keeps minima. Justify sequential elimination
+over a coupled $U$ (iterated infimum over projections).}
+
+\begin{theorem}[Correctness of Algorithm~\ref{alg:exact}; T7]
+\label{thm:exact}
+\status{new}
+Algorithm~\ref{alg:exact} returns $\lo_T$ and $\up_T$ for $\Step_T(U)$.
+In particular, these are computable.
+\end{theorem}
+\begin{proof}
+\todo{Lemma~\ref{lem:param}, correctness of \textup{\textsc{EliminateBySup}}
+\cite[App.~A.3]{chalupa2026}, and a mirror-image proof for
+\textup{\textsc{EliminateByInf}}.}
+\end{proof}
+
+\begin{remark}[Cost]
+The number of parameters is about $|F| \cdot (t + \Hp - T)/\Delta$; for
+the F-16 property of~\cite{chalupa2026} ($\Hp = 20$, $\Delta = 0.033$)
+this is about $600$ per signal. We use Algorithm~\ref{alg:exact} as a
+reference on small instances (Sect.~\ref{sec:experiments}).
+\end{remark}
+
+\begin{conjecture}[Hardness; C8]
+\label{conj:hard}
+\status{open}
+Deciding $\lo_T(t) < c$ for $\Step_T(U)$ is NP-hard in the number of
+future samples.
+\end{conjecture}
+\todo{Attempt a reduction from 3-SAT: one future sample per variable,
+disjunctions $u_i \le 0 \lor u_i \ge 1$ force Boolean values, clauses as
+disjunctions of atoms. Drop the conjecture if no proof is found.}
+
+\begin{remark}[Open cases; R9]
+\label{rem:open}
+\status{open}
+Exact computation for $\Lip_T$ (an optimization over functions) and for
+piecewise-linear completions (bilinear constraints) is left open.
+\todo{Mention nonlinear real arithmetic as a decidable but expensive
+route for the latter.}
+\end{remark}
+
+% =====================================================================
+\section{Sound Approximation via Envelopes}
+\label{sec:approx}
+
+\subsection{Envelopes and interval semantics}
+
+\begin{definition}[Envelope; D10]
+\label{def:envelope}
+For $f \in F$,
+$\Env^T_f = \{(t_f, v_f) : t_f > T,\ m_f \le v_f \le M_f,\
+|v_f - \sem{f}_w(T)| \le L_f (t_f - T)\}$, a convex polyhedron. The
+\emph{relational representation} of $f$ at $T$ is the union of its
+observed pieces and $\Env^T_f$.
+\end{definition}
+
+\begin{lemma}[Envelope containment; L11]
+\label{lem:containment}
+\status{easy}
+For every $w' \in \Lip_T(m, M, L)$ and $s > T$,
+$(s, \sem{f}_{w'}(s)) \in \Env^T_f$. The same holds for bounded step
+and piecewise-linear completions with consecutive sample differences at
+most $L_f\Delta$.
+\end{lemma}
+\begin{gproof}
+In each case below, $g_f$ is the continuation of $f$ and $g_f(T) =
+\sem{f}_w(T)$. For $L_f = \infty$, the slope constraint of $\Env^T_f$ is
+vacuous when $s > T$, so only the value bounds need to be checked.
+
+\emph{Lipschitz completions.} Let $w' \in \Lip_T(m, M, L)$ and $s > T$.
+Then $m_f \le g_f(s) \le M_f$ by definition. Since $g_f(T) =
+\sem{f}_w(T)$ and the Lipschitz condition holds on $[T, \infty)$,
+$|g_f(s) - \sem{f}_w(T)| = |g_f(s) - g_f(T)| \le L_f(s - T)$. So
+$(s, g_f(s)) \in \Env^T_f$.
+
+\emph{Step completions.} Let $g_f = u_{f,j}$ on
+$[T + j\Delta, T + (j+1)\Delta)$, with $u_{f,0} = \sem{f}_w(T)$,
+$u_{f,j} \in [m_f, M_f]$ and $|u_{f,j+1} - u_{f,j}| \le L_f\Delta$. For
+$s$ in the $j$-th interval we have $s - T \ge j\Delta$, and by the
+triangle inequality
+$|g_f(s) - \sem{f}_w(T)| = |u_{f,j} - u_{f,0}| \le \sum_{i<j}
+|u_{f,i+1} - u_{f,i}| \le jL_f\Delta \le L_f(s - T)$.
+
+\emph{Piecewise-linear completions.} Let $g_f$ interpolate samples
+$u_{f,j}$ at $T + j\Delta$ linearly, with the same hypotheses. Each linear
+piece has slope $|u_{f,j+1} - u_{f,j}|/\Delta \le L_f$, so the
+continuous piecewise-linear function $g_f$ is $L_f$-Lipschitz on
+$[T, \infty)$: for $s < s'$, sum the increments over the pieces meeting
+$[s, s']$. Each value $g_f(s)$ is a convex combination of two samples in
+$[m_f, M_f]$, so it lies in $[m_f, M_f]$. Hence $w' \in \Lip_T(m, M, L)$,
+and the first case applies.
+\end{gproof}
+
+\begin{definition}[Interval semantics; D12]
+\label{def:interval}
+Define $(\lohat, \uphat)(\nu, \varphi)$ recursively:
+\begin{itemize}
+  \item $\theta_1 < \theta_2$: the minimum and maximum of
+        $\sem{\theta_2} - \sem{\theta_1}$ when each read occurrence
+        independently takes any value allowed by the relational
+        representation at its time;
+  \item $\neg\varphi$: $(-\uphat(\nu,\varphi), -\lohat(\nu,\varphi))$;
+  \item $\varphi_1 \lor \varphi_2$: $(\max(\lohat_1, \lohat_2),
+        \max(\uphat_1, \uphat_2))$;
+  \item $\exists x \in J.\,\varphi$:
+        $(\sup_{a \in J}\lohat(\nu[x\leftarrow a], \varphi),
+        \sup_{a \in J}\uphat(\nu[x\leftarrow a], \varphi))$.
+\end{itemize}
+\end{definition}
+
+\begin{theorem}[Soundness of the approximation; T14]
+\label{thm:approx-sound}
+\status{new, short}
+For every completion $w'$ inside the envelopes, every $\nu$ and every
+subformula, $\lohat(\nu,\varphi) \le \rob(w', \nu, \varphi) \le
+\uphat(\nu,\varphi)$. Hence $\lohat \le \lo \le \up \le \uphat$ for
+$\Lip_T$.
+\end{theorem}
+\begin{proofsketch}
+Induction for a fixed $w'$: at atoms, $w'$ is one admissible choice of
+read values; negation swaps the bounds; $\max$ and $\sup$ are monotone.
+Then take $\inf_{w'}$ and $\sup_{w'}$ and apply
+Lemma~\ref{lem:containment}.
+\end{proofsketch}
+
+\begin{corollary}
+Verdicts computed from $(\lohat, \uphat)$ are sound: $\lohat > 0$
+implies $\lo > 0$ and $\uphat < 0$ implies $\up < 0$, so
+Theorem~\ref{thm:verdict} applies.
+\end{corollary}
+
+\begin{theorem}[Exactness on observed windows; T15]
+\label{thm:observed}
+\status{easy}
+If every read of $\varphi$ at $t$ occurs at a time $\le T$ (in
+particular if $T \ge t + \Hp$), then $\lohat = \uphat = \rob(w, t,
+\varphi)$.
+\end{theorem}
+\begin{gproof}
+Here ``every read'' means every read occurrence under every valuation
+admissible for it, in the sense of the proof of
+Lemma~\ref{lem:locality}. By property~(H) there, this holds when
+$T \ge t + \Hp$. On $[0, T]$ the relational representation of $f$
+consists of the observed pieces only, because $\Env^T_f$ contains only
+times $t_f > T$. So at each read time $s \le T$ the only allowed value is
+$\sem{f}_w(s)$.
+
+We show by induction that, for every subformula $\psi$ and every
+admissible $\nu$, $\lohat(\nu,\psi) = \uphat(\nu,\psi) = \rob(w,\nu,\psi)$.
+\emph{Atom $\theta_1 < \theta_2$:} each read occurrence has exactly one
+admissible value, its value in $w$. So the set of values of
+$\sem{\theta_2} - \sem{\theta_1}$ over all choices is the singleton
+$\{\sem{\theta_2}_{w,\nu} - \sem{\theta_1}_{w,\nu}\}$, and its minimum and
+maximum are both $\rob(w,\nu,\theta_1 < \theta_2)$.
+\emph{Negation:} $(\lohat,\uphat)(\nu, \neg\psi) = (-\rob(w,\nu,\psi),
+-\rob(w,\nu,\psi))$.
+\emph{Disjunction:} both components equal
+$\max(\rob(w,\nu,\psi_1), \rob(w,\nu,\psi_2))$.
+\emph{Existential:} both components equal
+$\sup_{a \in J}\rob(w,\nu[x\leftarrow a],\psi)$.
+In each case the result is $\rob(w,\nu,\cdot)$ by
+Definition~\ref{def:rob}. Taking $\psi = \varphi$ and $\nu(t) = t$ proves
+the theorem.
+\end{gproof}
+
+\begin{theorem}[Monotonicity of the approximation; T16]
+\label{thm:approx-mono}
+\status{new, short}
+If $w$ on $(T, T']$ respects the bounds, the interval of
+Definition~\ref{def:interval} at $T'$ is contained in that at $T$.
+\end{theorem}
+\begin{proofsketch}
+(i) Observed values on $(T,T']$ lie in $\Env^T_f$, and
+$\Env^{T'}_f \subseteq \Env^T_f$ by the triangle inequality
+$|v - f(T)| \le |v - f(T')| + |f(T') - f(T)| \le L(s - T)$.
+(ii) Each clause of Definition~\ref{def:interval} is monotone under
+shrinking relational representations. \todo{Write out (ii).}
+\end{proofsketch}
+
+\subsection{Precision}
+
+\begin{lemma}[Exchange; L13]
+\label{lem:exchange}
+\status{easy}
+\begin{align*}
+\inf_{w'}\min(g_1,g_2) &= \min(\inf_{w'} g_1,\inf_{w'} g_2), &
+\inf_{w'}\inf_a g &= \inf_a \inf_{w'} g,\\
+\inf_{w'}\max(g_1,g_2) &\ge \max(\inf_{w'} g_1,\inf_{w'} g_2), &
+\inf_{w'}\sup_a g &\ge \sup_a \inf_{w'} g,
+\end{align*}
+and dually for $\sup_{w'}$.
+\end{lemma}
+\begin{gproof}
+Let $\mathcal{W}$ and $A$ be arbitrary sets, and let
+$g_1, g_2 : \mathcal{W} \to \Rext$ and $g : \mathcal{W} \times A \to \Rext$,
+with $\inf \emptyset = +\infty$ and $\sup \emptyset = -\infty$.
+
+\emph{$\min$, equality.} For every $w'$,
+$\min(g_1, g_2)(w') \ge \min(\inf g_1, \inf g_2)$, so
+$\inf_{w'} \min(g_1, g_2) \ge \min(\inf g_1, \inf g_2)$. Conversely,
+$\min(g_1, g_2) \le g_i$ pointwise, so $\inf_{w'}\min(g_1, g_2) \le
+\inf g_i$ for $i = 1, 2$, and hence it is at most their minimum.
+
+\emph{$\inf_a$, equality.} A number $c$ is a lower bound of
+$\{\inf_a g(w', a) : w' \in \mathcal{W}\}$ if and only if $c \le g(w', a)$
+for all $(w', a)$, and the same holds for
+$\{\inf_{w'} g(w', a) : a \in A\}$. So both iterated infima equal
+$\inf_{\mathcal{W} \times A} g$.
+
+\emph{$\max$, inequality.} For every $w'$ and each $i$,
+$\max(g_1, g_2)(w') \ge g_i(w') \ge \inf g_i$. So
+$\max(g_1,g_2)(w') \ge \max(\inf g_1, \inf g_2)$, and we take the
+infimum over $w'$.
+
+\emph{$\sup_a$, inequality.} For all $w'$ and $a$,
+$\sup_{a'} g(w', a') \ge g(w', a) \ge \inf_{w''} g(w'', a)$. Taking the
+supremum over $a$ on the right gives
+$\sup_{a'} g(w', a') \ge \sup_a \inf_{w''} g(w'', a)$ for every $w'$, and
+we take the infimum over $w'$.
+
+\emph{Duals.} Apply the four statements to $-g_1, -g_2, -g$ and use
+$\sup = -\inf(-\,\cdot)$ and $\max(-x,-y) = -\min(x,y)$. This gives
+$\sup_{w'}\max(g_1,g_2) = \max(\sup g_1, \sup g_2)$,
+$\sup_{w'}\sup_a g = \sup_a\sup_{w'} g$,
+$\sup_{w'}\min(g_1,g_2) \le \min(\sup g_1, \sup g_2)$, and
+$\sup_{w'}\inf_a g \le \inf_a \sup_{w'} g$.
+
+\emph{Strictness.} The inequalities can be strict. Take
+$\mathcal{W} = \{w_1, w_2\}$, $g_1(w_1) = 0$, $g_1(w_2) = 1$ and
+$g_2 = 1 - g_1$. Then $\inf_{w'}\max(g_1, g_2) = 1 > 0 =
+\max(\inf g_1, \inf g_2)$. The same example with $A = \{1,2\}$ and
+$g(\cdot, i) = g_i$ shows strictness for $\sup_a$.
+\end{gproof}
+
+\begin{proposition}[Sources of imprecision; P17]
+\label{prop:sources}
+\status{new}
+The gap between $[\lohat, \uphat]$ and $[\lo, \up]$ arises only from:
+(i) exchanging the choice of completion with $\lor$ and $\exists$ (for
+$\lohat$) or $\land$ and $\forall$ (for $\uphat$),
+Lemma~\ref{lem:exchange}; (ii) independent choice of values for
+distinct read occurrences of the same unknown value; (iii) the pointwise
+nature of $\Env^T_f$, which forgets the Lipschitz coupling between
+future times.
+\end{proposition}
+\todo{Two examples: $(0 < x(t+1)) \lor (x(t+1) < 0)$ for (i);
+$\forall s \in [0,1].\ x(t+s) \le x(t) + 0.5$ at $t = T + 1$ for (ii)
+and (iii), exact $[-0.5, 0.5]$ versus approximate $[-2.5, 2.5]$.}
+
+\begin{definition}[Polarity]
+\label{def:polarity}
+A read occurrence $f(\tau)$ is \emph{positive} if it appears with
+coefficient $+1$ in $\theta_2 - \theta_1$ of its atom under an even
+number of negations, or with coefficient $-1$ under an odd number;
+otherwise \emph{negative} (derived connectives expanded). $\varphi$ is
+\emph{single-polarity} if, for each $f \in F$, all read occurrences of
+$f$ have the same polarity.
+\end{definition}
+
+\begin{theorem}[Single-polarity exactness; T18]
+\label{thm:polarity}
+\status{new}
+If $\varphi$ is single-polarity, then for $\Lip_T(m,M,L)$ (including
+$L = \infty$), $\lohat = \lo$ and $\uphat = \up$. Moreover $\lo =
+\rob(g^-, t, \varphi)$ for the completion $g^-$ in which each positive
+signal follows $\max\{m_f, f(T) - L_f(s - T)\}$ and each negative signal
+follows $\min\{M_f, f(T) + L_f(s - T)\}$; dually for $\up$.
+\end{theorem}
+\begin{proofsketch}
+(1) Robustness is monotone in each read in the direction of its
+polarity. (2) $g^- \in \Lip_T$. (3) By induction,
+$\lohat(\nu,\varphi) = \rob(g^-, \nu, \varphi)$: at atoms the minimum is
+attained by placing every read at its unfavourable envelope edge.
+Hence $\lohat = \rob(g^-) \ge \lo \ge \lohat$ by
+Theorem~\ref{thm:approx-sound}. \todo{Handle $L = \infty$ (no
+continuity at $T$), and reads at times $\le T$.}
+\end{proofsketch}
+
+\begin{corollary}[Two-trace evaluation]
+\label{cor:twotrace}
+For single-polarity $\varphi$, $\lo$ and $\up$ can be computed by
+evaluating $\varphi$ on the two piecewise-linear completed traces $g^-$
+and $g^+$ with the monitor of~\cite{chalupa2026}.
+\end{corollary}
+
+\begin{remark}
+The altitude-recovery property P3 of~\cite{chalupa2026},
+\[
+\mathit{alt}(t) < 500 \to \exists t_r \in [0, 10].\ \forall t_h \in
+[0, 10].\ \mathit{alt}(t + t_r + t_h) \ge 700,
+\]
+is single-polarity:
+both occurrences of $\mathit{alt}$ are positive. \todo{Check the other
+benchmark properties; P2 (motion smoothness) reads velocity with both
+polarities.}
+\end{remark}
+
+\begin{conjecture}[Tightness beyond polarity; C19]
+\label{conj:tight}
+\status{open}
+\todo{State a disjointness condition (each unknown value read by at most
+one occurrence; branches combined at loose connectives read disjoint
+unknown times) under which $\lohat = \lo$ for the class of all
+completions inside the envelope. Compare single-use exactness in
+interval arithmetic~\cite{moore1966}.}
+\end{conjecture}
+
+% =====================================================================
+\section{Online Algorithm}
+\label{sec:algorithms}
+
+\subsection{Paired-variable polyhedral evaluation}
+
+Each call returns a list of polyhedra over
+$(t, \text{bound variables}, v_\ell, v_\upsilon)$, functional in
+$(v_\ell, v_\upsilon)$. Signal representations include $\Env^T_f$, so
+\textup{\textsc{Term}} may return a relation in which $v$ is only bounded.
+
+\begin{algorithm}[ht]
+\caption{\textup{\textsc{IntervalRobust}} (A2)}
+\label{alg:interval}
+\begin{algorithmic}[1]
+\Require formula $\varphi$; domain constraints $P_d$; relational signal
+  representations $P_f$ (observed pieces $\sqcup\ \Env^T_f$)
+\Ensure list of polyhedra $P$ and variables $(v_\ell, v_\upsilon)$
+\If{$\varphi \equiv \theta_1 < \theta_2$}
+  \State $(P', v) \gets \Call{Term}{\theta_2 - \theta_1, P_d}$
+    \Comment{\cite[Alg.~3]{chalupa2026}; $v$ may be non-functional}
+  \State $(P_\ell, v_\ell) \gets \Call{PlpMinimize}{P', v, v}$;\quad
+         $(P_\upsilon, v_\upsilon) \gets \Call{PlpMaximize}{P', v, v}$
+  \State \Return $(P_\ell \sqcap P_\upsilon,\ v_\ell, v_\upsilon)$
+\ElsIf{$\varphi \equiv \neg\varphi'$}
+  \State $(P', v_\ell', v_\upsilon') \gets \Call{IntervalRobust}{\varphi', P_d}$
+  \State \Return $(\textup{\textsc{Eliminate}}(\{v_\ell', v_\upsilon'\},\ P' \sqcap \{v_\ell = -v_\upsilon',\ v_\upsilon = -v_\ell'\}),\ v_\ell, v_\upsilon)$
+\ElsIf{$\varphi \equiv \varphi_1 \lor \varphi_2$}
+  \State compute both operands; case-split on $v_{\ell,1} \ge v_{\ell,2}$
+    and on $v_{\upsilon,1} \ge v_{\upsilon,2}$ (four cases), as in
+    \cite[Alg.~2, lines 17--24]{chalupa2026}
+\ElsIf{$\varphi \equiv \exists x \in J.\,\varphi'$}
+  \State $(P', v_\ell', v_\upsilon') \gets \Call{IntervalRobust}{\varphi', P_d \sqcap \{x \in J\}}$
+  \State $(Q_\ell, v_\ell) \gets \Call{EliminateBySup}{\textup{\textsc{Eliminate}}(\{v_\upsilon'\}, P'), v_\ell', x, J}$
+  \State $(Q_\upsilon, v_\upsilon) \gets \Call{EliminateBySup}{\textup{\textsc{Eliminate}}(\{v_\ell'\}, P'), v_\upsilon', x, J}$
+  \State \Return $(Q_\ell \sqcap Q_\upsilon,\ v_\ell, v_\upsilon)$
+\EndIf
+\end{algorithmic}
+\end{algorithm}
+
+\todo{Line 3: \textup{\textsc{PlpMaximize}} with objective $v$ and quantified
+variable $v$ returns the tightest upper bound on $v$ as an affine
+function of the remaining variables (regions split by which bound is
+tightest); \textup{\textsc{PlpMinimize}} is its dual. Check that projecting out
+$v_\upsilon'$ before eliminating $x$ (line 13) is correct: the two
+suprema are computed separately, which is what
+Definition~\ref{def:interval} prescribes.}
+
+\begin{theorem}[Correctness of Algorithm~\ref{alg:interval}; T20]
+\label{thm:interval-alg}
+\status{new}
+Algorithm~\ref{alg:interval} computes $(\lohat, \uphat)$ of
+Definition~\ref{def:interval} on $P_d$.
+\end{theorem}
+\begin{proof}
+\todo{Extend the correctness lemmas of \cite[App.~A.3]{chalupa2026} to
+two robustness variables; prove \textup{\textsc{PlpMinimize}} correct by mirroring
+the \textup{\textsc{PlpMaximize}} proof.}
+\end{proof}
+
+\subsection{The online loop}
+
+\begin{algorithm}[ht]
+\caption{\textup{\textsc{IntervalMonitor}} (A3)}
+\label{alg:monitor}
+\begin{algorithmic}[1]
+\Require $\varphi$ with horizons $\Hp, \Hm$; bounds $m, M, L$;
+  sampling period $\Delta$; stream of segments $w_1, w_2, \dots$
+\Ensure for each pending evaluation segment, an interval or a frozen verdict
+\State $\mathit{Pending} \gets \emptyset$
+\For{$i \ge 1$}
+  \State receive $w_i$; $T \gets i\Delta$
+  \If{$w_i$ violates $m$, $M$ or $L$}
+    \State report \emph{assumption violated}
+  \EndIf
+  \State add the pieces of $w_i$ to $P_f$; rebuild $\Env^T_f$ for all $f \in F$
+  \State $\mathit{Pending} \gets \mathit{Pending} \cup \{[(i-1)\Delta, i\Delta)\}$
+  \For{each undecided $S \in \mathit{Pending}$}
+    \State $(P, v_\ell, v_\upsilon) \gets \Call{IntervalRobust}{\varphi, \{t \in S\}}$
+    \State output $(P, v_\ell, v_\upsilon)$ for $S$
+    \State freeze the parts of $S$ where $v_\ell > 0$ or $v_\upsilon < 0$
+  \EndFor
+  \State remove from $\mathit{Pending}$ segments ending at or before $T - \Hp$
+    \Comment{exact by Thm.~\ref{thm:observed}}
+  \State drop signal pieces ending before $T - \Hp - \Hm$
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\todo{Decide the output format: per-segment piecewise-affine intervals,
+or only verdict events plus the final exact value. Decide whether
+freezing is per segment or per sub-region of a segment.}
+
+\begin{theorem}[Online correctness and cost; T21]
+\label{thm:online}
+\status{new}
+For every pending evaluation time $t$, Algorithm~\ref{alg:monitor}
+outputs $(\lohat_T(t), \uphat_T(t))$; frozen verdicts are sound and
+final under the assumptions; per-step cost is that of one call of
+Algorithm~\ref{alg:interval} times the number of undecided pending
+segments, at most $\lceil \Hp/\Delta \rceil$.
+\end{theorem}
+\begin{proofsketch}
+Theorems~\ref{thm:interval-alg}, \ref{thm:approx-sound},
+\ref{thm:approx-mono} (freezing) and~\ref{thm:observed} (removal from
+$\mathit{Pending}$). \todo{Memory bound, following
+\cite[Thm.~3]{chalupa2026}.}
+\end{proofsketch}
+
+% =====================================================================
+\section{Experimental Evaluation}
+\label{sec:experiments}
+
+\paragraph{Implementation.}
+\todo{Extension of the prototype of~\cite{chalupa2026} (Python, SymPy,
+pplpy / Parma Polyhedra Library),
+\url{https://github.com/ista-vamos/artifact-fm-qsfo}. List what was
+added: envelope pieces, paired variables, \textup{\textsc{PlpMinimize}},
+\textup{\textsc{EliminateByInf}}, pending-segment management, the two-trace
+evaluation of Corollary~\ref{cor:twotrace}.}
+
+\paragraph{Benchmarks.}
+\todo{Dynamic obstacle avoidance (P1--P3) and F-16 altitude control
+(P1--P3) from~\cite{chalupa2026,heidlauf2018}; 100 traces each. Choose
+physically justified value and slope bounds for every signal and report
+them. Add at least one mixed-polarity property (e.g.\ ``speed never
+exceeds its value at braking'') to exercise Prop.~\ref{prop:sources}.}
+
+\paragraph{Research questions.}
+\begin{description}[style=nextline]
+  \item[RQ1 Time to verdict.] Distribution of
+        $t + \Hp - \mathrm{TTV}(t)$ (Definition~\ref{def:ttv}) under
+        the Lipschitz class, the bounds-only class, and pastification.
+  \item[RQ2 Tightness.] Width of $[\lohat, \uphat]$ against the exact
+        interval from Algorithm~\ref{alg:exact} on small instances;
+        confirm exactness on single-polarity properties
+        (Theorem~\ref{thm:polarity}).
+  \item[RQ3 Cost.] Per-step runtime and memory against $\Hp/\Delta$,
+        quantifier depth, and number of signals; effect of freezing;
+        two-trace evaluation versus Algorithm~\ref{alg:interval}.
+  \item[RQ4 Early termination.] Simulation time saved by stopping at the
+        first verdict, as in~\cite{deshmukh2017}.
+\end{description}
+
+\begin{table}[ht]
+\centering
+\caption{\todo{RQ1: mean time to verdict before $t + \Hp$ (seconds).}}
+\label{tab:rq1}
+\begin{tabular}{lccc}
+\toprule
+Property & Lipschitz & bounds only & pastified \\
+\midrule
+Avoidance P1 & \todo{} & \todo{} & $0$ \\
+Avoidance P2 & \todo{} & \todo{} & $0$ \\
+Avoidance P3 & \todo{} & \todo{} & $0$ \\
+Altitude P3  & \todo{} & \todo{} & $0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{\todo{RQ3: mean time per segment (seconds), compare with
+\cite[Table~1]{chalupa2026}.}}
+\label{tab:rq3}
+\begin{tabular}{lccc}
+\toprule
+Property & pastified~\cite{chalupa2026} & interval (A3) & two-trace (Cor.~\ref{cor:twotrace})\\
+\midrule
+Altitude P3 & $0.210$ & \todo{} & \todo{} \\
+\todo{others} & & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Threats to validity.}
+\todo{Choice of bounds (adequacy); sampling; offline replay of recorded
+traces; prototype performance versus an optimized implementation.}
+
+% =====================================================================
+\section{Related Work}
+\label{sec:related}
+
+\begin{itemize}
+  \item \textbf{STL robustness and monitoring:}
+        \cite{fainekos2009,donze2010,donze2013,dokhanchi2014}.
+        \todo{One paragraph.}
+  \item \textbf{Online monitoring with intervals:} robust satisfaction
+        intervals~\cite{deshmukh2017}. \todo{Contrast: STL, value bounds,
+        interval propagation; we lift to SFO, add slope bounds, and
+        characterize exactness. Survey later interval/predictive work.}
+  \item \textbf{Truncated paths and three-valued semantics:}
+        \cite{eisner2003,bauer2011}.
+  \item \textbf{SFO and its fragments:} \cite{bakhirkin2018,chalupa2026};
+        RFOL, STL*. \todo{Cite as in~\cite{chalupa2026}.}
+  \item \textbf{Quantitative and approximate monitoring:}
+        \cite{henzinger2021,henzinger2022}. \todo{Position: they give
+        general criteria for what is monitorable; we give a concrete
+        predictive monitor for SFO.}
+  \item \textbf{Interval analysis:} dependency problem and single-use
+        exactness~\cite{moore1966}.
+\end{itemize}
+
+% =====================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+\todo{Summary. Future work: exact intervals for piecewise-linear and
+Lipschitz completions (R9); tightness beyond polarity (C19); hardness
+(C8); probabilistic completion models; controller synthesis and
+shielding with interval robustness.}
+
+% =====================================================================
+\begin{thebibliography}{99}
+
+\bibitem{bakhirkin2018}
+A.~Bakhirkin, T.~Ferr\`ere, T.~A. Henzinger, D.~Ni\v{c}kovi\'c.
+The first-order logic of signals: keynote.
+In \emph{EMSOFT}, IEEE, 2018.
+
+\bibitem{chalupa2026}
+M.~Chalupa, T.~A. Henzinger, N.~E. Sara\c{c}, E.~Yu.
+Quantitative monitoring of signal first-order logic.
+arXiv:2603.00728, 2026.
+
+\bibitem{deshmukh2017}
+J.~V. Deshmukh, A.~Donz\'e, S.~Ghosh, X.~Jin, G.~Juniwal, S.~A. Seshia.
+Robust online monitoring of signal temporal logic.
+\emph{Formal Methods in System Design}, 51(1):5--30, 2017.
+
+\bibitem{maler2004}
+O.~Maler, D.~Ni\v{c}kovi\'c.
+Monitoring temporal properties of continuous signals.
+In \emph{FORMATS/FTRTFT}, LNCS 3253, pp.~152--166, 2004.
+
+\bibitem{fainekos2009}
+G.~E. Fainekos, G.~J. Pappas.
+Robustness of temporal logic specifications for continuous-time signals.
+\emph{Theor. Comput. Sci.}, 410(42):4262--4291, 2009.
+
+\bibitem{donze2010}
+A.~Donz\'e, O.~Maler.
+Robust satisfaction of temporal logic over real-valued signals.
+In \emph{FORMATS}, LNCS 6246, pp.~92--106, 2010.
+
+\bibitem{donze2013}
+A.~Donz\'e, T.~Ferr\`ere, O.~Maler.
+Efficient robust monitoring for STL.
+In \emph{CAV}, LNCS 8044, pp.~264--279, 2013.
+
+\bibitem{dokhanchi2014}
+A.~Dokhanchi, B.~Hoxha, G.~Fainekos.
+On-line monitoring for temporal logic robustness.
+In \emph{RV}, LNCS 8734, pp.~231--246, 2014.
+
+\bibitem{eisner2003}
+C.~Eisner, D.~Fisman, J.~Havlicek, Y.~Lustig, A.~McIsaac, D.~Van Campenhout.
+Reasoning with temporal logic on truncated paths.
+In \emph{CAV}, 2003.
+
+\bibitem{bauer2011}
+A.~Bauer, M.~Leucker, C.~Schallhart.
+Runtime verification for LTL and TLTL.
+\emph{ACM TOSEM}, 20(4), 2011.
+
+\bibitem{henzinger2021}
+T.~A. Henzinger, N.~E. Sara\c{c}.
+Quantitative and approximate monitoring.
+In \emph{LICS}, IEEE, 2021.
+
+\bibitem{henzinger2022}
+T.~A. Henzinger, N.~Mazzocchi, N.~E. Sara\c{c}.
+Abstract monitors for quantitative specifications.
+In \emph{RV}, LNCS 13498, pp.~200--220, 2022.
+
+\bibitem{moore1966}
+R.~E. Moore.
+\emph{Interval Analysis}.
+Prentice-Hall, 1966.
+
+\bibitem{heidlauf2018}
+P.~Heidlauf, A.~Collins, M.~Bolender, S.~Bak.
+Verification challenges in F-16 ground collision avoidance and other
+automated maneuvers.
+In \emph{ARCH@ADHS}, 2018.
+
+\end{thebibliography}
+
+\end{document}

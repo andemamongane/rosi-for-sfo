@@ -1,0 +1,34 @@
+\contentsline {paragraph}{Status legend.}{1}{section*.1}%
+\contentsline {section}{\numberline {1}The headline claims}{1}{section.1}%
+\contentsline {section}{\numberline {2}Standing assumptions used inside proofs}{2}{section.2}%
+\contentsline {section}{\numberline {3}Results imported from Chalupa et al.}{2}{section.3}%
+\contentsline {section}{\numberline {4}Dependency graphs}{3}{section.4}%
+\contentsline {section}{\numberline {5}Ledger}{5}{section.5}%
+\contentsline {section}{\numberline {6}Proof skeletons}{5}{section.6}%
+\contentsline {subsection}{\numberline {6.1}Thread (A): semantics}{5}{subsection.6.1}%
+\contentsline {paragraph}{Lemma PC (prefix-closure), l.~279. \textcolor {stdone}{\textsf {proved}}}{5}{section*.3}%
+\contentsline {paragraph}{T1 (verdict soundness), l.~345. \textcolor {stdone}{\textsf {proved}}}{6}{section*.4}%
+\contentsline {paragraph}{L3 (locality), l.~388. \textcolor {stdone}{\textsf {proved}}}{6}{section*.5}%
+\contentsline {paragraph}{T2 (monotone refinement), l.~364. \textcolor {stdone}{\textsf {proved}}}{6}{section*.6}%
+\contentsline {paragraph}{L4 (quantitative pastification), l.~440. \textcolor {stdone}{\textsf {proved}}}{6}{section*.7}%
+\contentsline {paragraph}{T5 (convergence), l.~490. \textcolor {stdone}{\textsf {proved}}}{6}{section*.8}%
+\contentsline {subsection}{\numberline {6.2}Thread (B): exact computation for step completions}{6}{subsection.6.2}%
+\contentsline {paragraph}{L6 (finite parametrization), l.~532. \textcolor {stsketch}{\textsf {sketch}}}{6}{section*.9}%
+\contentsline {paragraph}{\textup {\textmd {\textsc {EliminateByInf}}} (specification needed), l.~582. \textcolor {sttodo}{\textsf {no proof}}}{7}{section*.10}%
+\contentsline {paragraph}{T7 (correctness of A1), l.~588. \textcolor {sttodo}{\textsf {no proof}}}{7}{section*.11}%
+\contentsline {paragraph}{C8 (hardness), R9 (open cases). \textcolor {stopen}{\textsf {open}}}{7}{section*.12}%
+\contentsline {subsection}{\numberline {6.3}Thread (C): envelope approximation}{7}{subsection.6.3}%
+\contentsline {paragraph}{L11 (envelope containment), l.~641. \textcolor {stdone}{\textsf {proved}}}{7}{section*.13}%
+\contentsline {paragraph}{T14 (soundness of the approximation), l.~695. \textcolor {stsketch}{\textsf {sketch}}}{7}{section*.14}%
+\contentsline {paragraph}{Corollary (approximate verdicts), l.~710. \textcolor {sttodo}{\textsf {no proof}}, trivial}{8}{section*.15}%
+\contentsline {paragraph}{T15 (exactness on observed windows), l.~716. \textcolor {stdone}{\textsf {proved}}}{8}{section*.16}%
+\contentsline {paragraph}{T16 (monotonicity of the approximation), l.~750. \textcolor {stsketch}{\textsf {sketch}}}{8}{section*.17}%
+\contentsline {paragraph}{L13 (exchange), l.~766. \textcolor {stdone}{\textsf {proved}}}{8}{section*.18}%
+\contentsline {paragraph}{P17 (sources of imprecision), l.~819. \textcolor {sttodo}{\textsf {no proof}}}{8}{section*.19}%
+\contentsline {paragraph}{T18 (single-polarity exactness), l.~844. \textcolor {stsketch}{\textsf {sketch}}}{8}{section*.20}%
+\contentsline {paragraph}{Corollary (two-trace evaluation), l.~863. \textcolor {sttodo}{\textsf {no proof}}}{9}{section*.21}%
+\contentsline {paragraph}{C19 (tightness beyond polarity). \textcolor {stopen}{\textsf {open}}}{9}{section*.22}%
+\contentsline {subsection}{\numberline {6.4}Thread (D): algorithms}{9}{subsection.6.4}%
+\contentsline {paragraph}{T20 (correctness of A2), l.~940. \textcolor {sttodo}{\textsf {no proof}}}{9}{section*.23}%
+\contentsline {paragraph}{T21 (online correctness and cost), l.~985. \textcolor {stsketch}{\textsf {sketch}}}{9}{section*.24}%
+\contentsline {section}{\numberline {7}Critical path}{9}{section.7}%

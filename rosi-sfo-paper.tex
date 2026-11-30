@@ -1,0 +1,3112 @@
+% =====================================================================
+%  Predictive Robust Satisfaction Intervals for Signal First-Order Logic
+%  Remaining \todo{} markers (rendered in red) concern only the
+%  experimental evaluation, which requires running the implementation.
+%  For an LNCS venue: \documentclass[runningheads]{llncs}, delete the
+%  theorem definitions below, and use \bibliographystyle{splncs04}.
+% =====================================================================
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+% ---------- theorem environments ----------
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{assumption}[theorem]{Assumption}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+% ---------- drafting macro (experiments only) ----------
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO:} #1\textbf{]}}}
+
+% ---------- notation ----------
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Rext}{\overline{\mathbb{R}}}
+\newcommand{\T}{\mathbb{T}}
+\newcommand{\sem}[1]{[\![#1]\!]}
+\newcommand{\rob}{\mu}
+\newcommand{\Comp}{\mathcal{C}}
+\newcommand{\Lip}{\mathrm{Lip}}
+\newcommand{\Step}{\mathrm{Step}}
+\newcommand{\Env}{E}
+\newcommand{\lo}{\ell}
+\newcommand{\up}{\upsilon}
+\newcommand{\lohat}{\hat{\ell}}
+\newcommand{\uphat}{\hat{\upsilon}}
+\newcommand{\Hp}{H^{+}}
+\newcommand{\Hm}{H^{-}}
+\newcommand{\Past}{\Pi}
+\newcommand{\off}{\mathrm{off}}
+\newcommand{\Ecl}{\mathcal{E}}          % completions inside the envelopes
+\newcommand{\Allow}{A}                  % allowed values A^T_f(\xi)
+\newcommand{\elo}{\beta^{-}}            % lower envelope edge
+\newcommand{\eup}{\beta^{+}}            % upper envelope edge
+\newcommand{\Rd}{\mathrm{Rd}}           % unknown points read
+\newcommand{\tv}{\mathsf{s}}            % syntactic time variable
+\newcommand{\TTV}{\mathrm{TTV}}
+\newcommand{\alg}[1]{\textup{\textsc{#1}}}
+
+\title{Predictive Robust Satisfaction Intervals for\\
+Signal First-Order Logic under Bounded-Rate Assumptions}
+\author{Andema Mongane}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+% =====================================================================
+\begin{abstract}
+Signal First-Order Logic (SFO) extends signal temporal logic (STL) with
+first-order quantification over time and values. This lets it express
+properties that compare a signal with its own past, require
+stabilization around an unknown level, or reuse a quantified duration.
+The quantitative online monitor of Chalupa et al.\ is exact, but it
+reports the robustness of a formula at time $t$ only at time
+$t + \Hp$, where $\Hp$ is the formula's forward horizon. We study what
+can be said \emph{before} $t + \Hp$ under explicit assumptions on the
+unobserved future.
+
+We define predictive robust satisfaction intervals for SFO. Each is
+parameterized by a class of admissible continuations, chiefly signals
+with value and rate bounds. The intervals give sound verdicts, shrink
+monotonically, and coincide with the pastified monitor by $t + \Hp$.
+For exact observations they are also \emph{alarm-or-correct}: every
+early verdict is either correct, or the monitor observes a violation of
+the assumptions by time $t + \Hp$ and retracts it.
+
+Exact intervals are NP-hard to compute, already for quantifier-free
+formulas. We give an exact algorithm for step-shaped continuations and
+show that the interval for rate-bounded continuations is computable to
+any precision. For online use, we give a sound polyhedral approximation
+and identify its three sources of imprecision. A coupled refinement
+removes two of them. The approximation is exact for single-polarity
+formulas and for formulas whose loose connectives read disjoint data.
+The width of the approximate interval is at most linear in the
+remaining horizon. We extend the construction to noisy observations.
+There the guarantee becomes conditional on an assumption about the
+unobserved true signal: the monitor detects every violation that the
+samples refute, but not one hidden between samples or within the noise
+band.
+\todo{One sentence on the experimental results once available.}
+\end{abstract}
+
+% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+\paragraph{Context.}
+Runtime monitoring checks a running cyber-physical system against a
+formal specification. Offline monitors evaluate a recorded trace. Online
+monitors process the trace as it is produced and must answer with bounded
+delay. Signal temporal logic (STL)~\cite{maler2004} is the standard
+specification language. Its quantitative (robustness)
+semantics~\cite{fainekos2009,donze2010} assigns each trace a real number
+whose sign gives the verdict and whose magnitude measures the margin.
+Margins drive falsification, control synthesis and early warning.
+
+\paragraph{Partial traces.}
+An online monitor sees only a prefix, while most properties refer to the
+future. For instance, ``whenever the altitude drops below $500$\,m, it
+is above $700$\,m for $10$\,s within $10$\,s''. Boolean monitors
+answer three-valued verdicts on truncated
+traces~\cite{eisner2003,bauer2011}. Robust satisfaction intervals
+(RoSI)~\cite{deshmukh2017} lift this to robustness. RoSI reports the
+range of robustness values over all continuations of the prefix whose
+values lie in given bounds. This allows early verdicts and early
+termination of simulations.
+
+\paragraph{Beyond STL.}
+Many natural requirements are not expressible in STL: a signal must not
+exceed its own value at the moment of braking, settle within $\varepsilon$
+of some \emph{unknown} level, or reuse the duration of one event in
+another. Signal First-Order Logic (SFO)~\cite{bakhirkin2018} expresses
+such properties by quantifying over time and values. Stabilization, for
+example, is
+\[
+\exists r.\ \forall \tv \in [0, h].\ |x(t + \tv) - r| < \varepsilon .
+\]
+Chalupa et al.~\cite{chalupa2026} recently gave robustness semantics and
+an exact online monitor for bounded-response SFO, by
+\emph{pastification}. The formula is shifted back by its forward horizon
+$\Hp$, so that it only reads the past. Its robustness at $t$ is then
+reported at $t + \Hp$, exactly but always late, even when the observed
+prefix already decides the outcome.
+
+\paragraph{This paper.}
+We give predictive, interval-valued monitoring for SFO. We use
+assumptions that a user can state and that the monitor can check: value
+bounds and rate (Lipschitz) bounds on each signal, optionally with
+bounded measurement noise. We call such assumptions \emph{bounded-rate}.
+They are weaker than a dynamical model. Model-based predictive monitors
+for STL~\cite{yu2022,qin2020,lindemann2023} use a model or a learned
+predictor instead (Sect.~\ref{sec:related}). Our results are
+parametric in the class of admissible continuations, and
+Sect.~\ref{sec:envclasses} shows how richer envelope classes plug in.
+
+\paragraph{Contributions.}
+\begin{enumerate}
+  \item \emph{Semantics} (Sect.~\ref{sec:semantics}). We define robust
+        satisfaction intervals for SFO over a class of continuations,
+        and prove soundness, monotone refinement, and convergence to the
+        pastified monitor.
+  \item \emph{Complexity and exact computation}
+        (Sect.~\ref{sec:exact}). Deciding $\lo_T(t) < c$ is NP-hard,
+        already for quantifier-free formulas, and NP-complete in that
+        fragment. For step continuations we give an exact polyhedral
+        algorithm. For rate-bounded continuations we show that the
+        interval is computable to any precision.
+  \item \emph{Approximation} (Sect.~\ref{sec:approx}). We give a sound
+        envelope semantics and characterize precisely its three sources
+        of imprecision. A coupled refinement removes two of them. We
+        prove exactness for single-polarity formulas and for
+        formulas whose loose connectives read disjoint data, and a width
+        bound that is linear in the remaining horizon.
+  \item \emph{Assumptions in practice} (Sect.~\ref{sec:robustness}).
+        For exact observations, verdicts are alarm-or-correct. We give
+        a recovery policy whose bounds return to nominal after a
+        disturbance. We give a noise model, under which the guarantee
+        becomes conditional on the true signal satisfying the
+        assumptions. We also give a per-verdict probabilistic reading for
+        calibrated bounds. All guarantees are stated in logical time.
+  \item \emph{Algorithms} (Sect.~\ref{sec:algorithms}). We give a
+        polyhedral algorithm for the approximation that reuses the
+        procedures of~\cite{chalupa2026}, and an online loop that makes
+        one call per step and may run at any cadence without losing
+        soundness.
+  \item \emph{Evaluation} (Sect.~\ref{sec:experiments}).
+        \todo{Summarize once the experiments are run.}
+\end{enumerate}
+
+\paragraph{Novelty with respect to RoSI.}
+For STL formulas and value bounds only, our envelope semantics is,
+up to presentation, the compositional interval propagation
+of~\cite{deshmukh2017}. The new elements are:
+\begin{itemize}
+  \item rate bounds, which give early verdicts that value bounds cannot
+        (Example~\ref{ex:running});
+  \item first-order quantifiers over time and values, handled
+        symbolically with the polyhedral machinery of~\cite{chalupa2026};
+  \item a precise account of when the approximation is exact
+        (Theorems~\ref{prop:sources}, \ref{thm:polarity}
+        and~\ref{conj:tight});
+  \item complexity results for the exact interval;
+  \item an alarm-or-correct treatment of the assumptions themselves.
+\end{itemize}
+
+% =====================================================================
+\section{Preliminaries}
+\label{sec:prelim}
+
+We recall SFO and its robustness semantics following~\cite{chalupa2026}.
+
+\paragraph{Signals and traces.}
+A \emph{signal} is a function $\T \to \R$ on an interval
+$\T \subseteq \R$. Formulas refer to signals through a finite set $F$ of
+\emph{function symbols}. A \emph{trace} $w$ assigns a signal
+$\sem{f}_w : \T \to \R$ to each $f \in F$. Signals are sampled with
+period $\Delta$ and linearly interpolated~\cite{chalupa2026}. Variables
+are partitioned into time variables and value variables; a valuation
+$\nu$ maps variables to reals, and $\nu[x \leftarrow a]$ updates $x$ to
+$a$. For a term $\theta$, $\sem{\theta}_{w,\nu}$ denotes its value under
+trace $w$ and valuation $\nu$; in particular
+$\sem{f(\tau)}_{w,\nu} = \sem{f}_w(\sem{\tau}_{w,\nu})$.
+
+\begin{definition}[Syntax~\cite{chalupa2026}]
+\label{def:syntax}
+\begin{align*}
+\varphi &::= \theta < \theta \mid \neg\varphi \mid \varphi \lor \varphi
+          \mid \exists r \in R.\,\varphi \mid \exists \tv \in I.\,\varphi
+  &\theta &::= \rho \mid \tau\\
+\rho &::= r \mid f(\tau) \mid n \mid \rho - \rho \mid \rho + \rho
+  &\tau &::= \tv \mid n \mid \tau - \tau \mid \tau + \tau
+\end{align*}
+where $R, I$ are intervals with rational endpoints and
+$n \in \mathbb{Q}$. Derived connectives are as usual. We write time
+variables in sans-serif ($\tv$, $\mathsf{c}$, $\mathsf{d}$), except
+the evaluation time $t$; italic $s, s', \xi$ always denote time
+\emph{points} in $\T$.
+\end{definition}
+
+\begin{remark}[Coefficients]
+\label{rem:coeff}
+The grammar has no multiplication. Every value term is therefore an
+affine combination of reads and value variables with coefficients
+$\pm 1$, up to a constant. Constant multiples $q\,f(\tau)$ with
+$q \in \mathbb{Q}$ can be added without changing any result below, except
+that the signs $\sigma_k \in \{\pm 1\}$ of Lemma~\ref{lem:atom} become
+non-zero rational coefficients and the width bound of
+Theorem~\ref{thm:width} counts $|\sigma_k|$. The benchmark predicates
+of~\cite{chalupa2026} (absolute values, componentwise distances, finite
+differences) fit the grammar after expanding $|\theta| < c$ into
+$\theta < c \land -\theta < c$.
+\end{remark}
+
+\begin{definition}[Robustness~\cite{chalupa2026}]
+\label{def:rob}
+\begin{align*}
+\rob(w,\nu,\theta_1 < \theta_2) &= \sem{\theta_2}_{w,\nu} - \sem{\theta_1}_{w,\nu}
+ & \rob(w,\nu,\neg\varphi) &= -\rob(w,\nu,\varphi)\\
+\rob(w,\nu,\varphi_1 \lor \varphi_2) &= \max\{\rob(w,\nu,\varphi_1),\rob(w,\nu,\varphi_2)\}
+ & \rob(w,\nu,\exists x \in J.\,\varphi) &= \sup_{a \in J} \rob(w,\nu[x \leftarrow a],\varphi)
+\end{align*}
+\end{definition}
+
+\begin{theorem}[{Soundness of robustness~\cite[Thm.~3.1]{chalupa2026}}]
+\label{thm:robsound}
+If $\rob(w,\nu,\varphi) > 0$ then $w,\nu \models \varphi$; if
+$\rob(w,\nu,\varphi) < 0$ then $w,\nu \not\models \varphi$.
+\end{theorem}
+
+\paragraph{Temporal formulas and horizons.}
+A formula is \emph{temporal} if it has a unique free time variable $t$
+and every read has the form $f(t + \delta)$ with $t$ not free in
+$\delta$; it is \emph{bounded-response} if all time-quantifier
+intervals are bounded. The forward and backward horizons
+$\Hp(\varphi)$, $\Hm(\varphi)$ bound the offsets of all reads
+\cite[Def.~5]{chalupa2026}. We write $\rob(w, t_0, \varphi)$ for the
+robustness with $t \mapsto t_0$.
+
+\paragraph{Pastification and the pastified monitor.}
+$\Past_h(\varphi) = \varphi[t \mapsto t - h]$. For $h \ge \Hp(\varphi)$,
+$\Past_h(\varphi)$ reads only the past and is equisatisfiable with
+$\varphi$ under the shift $t \mapsto t + h$
+\cite[Thm.~4.1]{chalupa2026}. The monitor of~\cite{chalupa2026} represents
+signals and robustness as unions of convex polyhedra, eliminates
+quantifiers by parametric linear programming (\textup{\textsc{EliminateBySup}},
+\textup{\textsc{PlpMaximize}}), and outputs the exact robustness of a
+past-time formula on each new segment \cite[Thm.~5.1]{chalupa2026}.
+
+\paragraph{The polyhedral procedures.}
+We summarize the parts of~\cite[Sect.~5, App.~A.3]{chalupa2026} that our
+algorithms reuse. A signal $f$ is stored as a list $P_f$ of convex
+polyhedra over $(t_f, v_f)$ whose union is the graph of $\sem{f}_w$ on
+the retained part of the domain. An \emph{encoding} of a function
+$g$ on a domain $D$ is a pair $(P, v)$ of a finite list of convex
+polyhedra over $(Y, v)$, where $Y$ are the remaining variables, such that
+$\{y : \exists a.\ (y, a) \in \bigcup P\} = D$ and $(y, a) \in \bigcup P$
+implies $a = g(y)$ (so $v$ is \emph{functional}; by convexity it is an
+affine function of $Y$ on each polyhedron). Write $\sqcap$ for pairwise
+intersection of lists and $\textsc{Eliminate}(X, P)$ for projecting the
+variables $X$ out of every polyhedron.
+\begin{itemize}
+  \item \alg{Term}$(\theta, P_d)$ (Alg.~3) handles constants and
+        variables by $\{v = c\}$, sums and differences by
+        $\textsc{Eliminate}(\{v_1, v_2\}, P_1 \sqcap P_2 \sqcap
+        \{v = v_1 \pm v_2\})$ with fresh $v_1, v_2$, and a read
+        $f(\tau)$ by $P_f[t_f \mapsto \tau, v_f \mapsto v] \sqcap P_d$.
+  \item \alg{FormulaRobust}$(\varphi, P_d)$ (Alg.~2) calls \alg{Term}
+        on $\theta_2 - \theta_1$ at atoms, sets $v'' = -v'$ at
+        negations, splits on $v_1 \ge v_2$ versus $v_1 < v_2$ at
+        disjunctions, and calls \alg{EliminateBySup} at quantifiers.
+  \item \alg{PlpMaximize}$(P, o, x, v')$ (Alg.~5), for a convex $P$ over
+        $(Y, x)$ and an affine objective $o = \alpha x + \beta$, splits on
+        the sign of $\alpha$ and on which lower or upper bound on $x$ is
+        tightest, and sets $v'$ to the optimum (or $+\infty$ if $x$ is
+        unbounded in the improving direction).
+  \item \alg{EliminateBySup}$(P, v, x, I)$ (Alg.~4) intersects each
+        polyhedron with $\{x \in I\}$, rewrites $v$ as an objective
+        affine in $x$, calls \alg{PlpMaximize}, takes the union, and
+        removes dominated points.
+\end{itemize}
+The correctness lemmas of~\cite[App.~A.3, Lemmas~2--5]{chalupa2026} that we use are:
+\begin{itemize}
+  \item[(C1)] (\alg{PlpMaximize}) for every $y$, $y$ is in the domain of
+        the output if and only if $\{x : (y, x) \in P\} \ne \emptyset$,
+        and then $v' = \sup\{o(y, x) : (y, x) \in P\}$;
+  \item[(C2)] (\alg{EliminateBySup}) if $(P, v)$ is functional in $v$, the
+        output $(P', v')$ encodes
+        $y \mapsto \sup\{a : \exists b \in I.\ (y, b, a) \in \bigcup P\}$
+        on the set of $y$ for which this set is non-empty;
+  \item[(C3)] (\alg{Term}, \alg{FormulaRobust}) for a fixed trace whose
+        graph is $\bigcup_f P_f$, the outputs encode
+        $\sem{\theta}_{w,\nu}$ and $\rob(w, \nu, \varphi)$ on $P_d$
+        wherever these are defined.
+\end{itemize}
+(C1) and (C2) hold for an arbitrary parameter vector $Y$ and do not refer
+to the trace. The proof of (C3) uses the trace in one place only: the
+read case of \alg{Term}, through the fact that $\bigcup P_f$ is the graph
+of $\sem{f}_w$. Sections~\ref{sec:exact} and~\ref{sec:algorithms} change
+exactly this fact.
+
+\paragraph{Definedness.}
+Under the convention of~\cite[Remark~1]{chalupa2026}, a read outside the
+trace domain makes robustness undefined, and quantifiers range over
+defined instantiations only. This convention does not suit prediction.
+Applied to a prefix $w_{[0,T]}$, it lets $\exists \tv \in I$ range only
+over the instantiations whose reads fall in $[0, T]$. A future window is
+then evaluated on its observed part alone, which yields a number that is
+neither a bound on the final robustness nor the final robustness itself.
+For example, $\exists \mathsf{c} \in [0, 2].\ 7 < x(t + \mathsf{c})$ at $t = T$ would
+return $x(T) - 7$. We therefore never evaluate a formula on the prefix.
+Reads after $T$ are answered by a completion (Sect.~\ref{sec:semantics}),
+and since evaluation times satisfy $t \ge \Hm(\varphi)$, no read is made
+before time $0$. Under these conditions the definedness convention is
+never triggered.
+
+\begin{example}[Running example]
+\label{ex:running}
+One signal $x$, $\Delta = 1$, and
+$\psi(t) = \exists \mathsf{c} \in [0,2].\ \forall \mathsf{d} \in [0,2].\ 7 \le x(t + \mathsf{c} + \mathsf{d})$,
+so $\rob(w,t,\psi) = \sup_{c \in [0,2]}\min_{s \in [t+c, t+c+2]} x(s) - 7$,
+$\Hp = 4$, $\Hm = 0$. Assumed bounds: $x \in [0, 10]$, slope at most $1$.
+We evaluate at $t = 0$. The formula is single-polarity
+(Definition~\ref{def:polarity}), so by Theorem~\ref{thm:polarity}
+$\lo_T(0)$ and $\up_T(0)$ are the robustness of the completions that fall
+and rise as fast as allowed:
+$g^-(s) = \max\{0, x(T) - (s - T)\}$ and
+$g^+(s) = \min\{10, x(T) + (s - T)\}$ for the Lipschitz class, and the
+constants $0$ and $10$ after $T$ for the bounds-only class.
+
+\emph{Scenario A} (samples $6.5, 7.5, 8.5, 9, 9$ at times $0, \dots, 4$;
+final robustness $1.5$, attained by the window $[2, 4]$). At $T = 1$
+(Lipschitz), $g^+$ is non-decreasing, so each window's minimum is at its
+left end and $\up_1 = g^+(2) - 7 = 1.5$; $g^-$ rises to $7.5$ and then
+falls as $8.5 - s$, so a window's minimum is $\min(x(c), x(c+2))$, best
+at $c = 0$, and $\lo_1 = -0.5$. At $T = 2$, $g^-(s) = 10.5 - s$, the
+window $[1, 3]$ has minimum $7.5$, and $[\lo_2, \up_2] = [0.5, 1.5]$:
+\emph{satisfied at $T = 2$}. Under the bounds-only class, at $T = 2$ every
+window that reaches past time $2$ has minimum $0$ under $g^-$, so
+$\lo_2 = 6.5 - 7 = -0.5$; at $T = 3$ the window $[1, 3]$ is observed and
+$\lo_3 = 0.5$: \emph{satisfied at $T = 3$}.
+
+\emph{Scenario B} (samples $6.5, 5.5, 5, \dots$). At $T = 1$
+(Lipschitz), every window $[c, c+2]$ with $c \in [0, 2]$ contains time
+$\max(c, 1) \le 2$, where $g^+ \le 6.5$, so $\up_1 = -0.5$:
+\emph{violated at $T = 1$}. Under the bounds-only class, $\up_1 = 3$
+(the window $[2, 4]$, on which $g^+ = 10$), and at $T = 2$ every window
+contains time $2$, where $x = 5$, so $\up_2 = -2$: \emph{violated at
+$T = 2$}.
+
+The pastified monitor reports both values at $T = t + \Hp = 4$.
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+ & Lipschitz ($L = 1$) & bounds only & pastified~\cite{chalupa2026}\\
+\midrule
+Scenario A (satisfied) & $T = 2$ & $T = 3$ & $T = 4$\\
+Scenario B (violated)  & $T = 1$ & $T = 2$ & $T = 4$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{example}
+
+% =====================================================================
+\section{Robust Satisfaction Intervals for SFO}
+\label{sec:semantics}
+
+Throughout, $\varphi$ is a temporal bounded-response formula, $T$ is the
+current time (a multiple of $\Delta$), $w_{[0,T]}$ the observed prefix,
+and evaluation times satisfy $\Hm(\varphi) \le t \le T$: we predict
+the robustness at times already reached, whose windows
+$[t - \Hm, t + \Hp]$ are still partly in the future. Bounds are
+$m_f \le M_f$ in $\R$ and $L_f \in [0, \infty]$, and the observed value
+at the current time respects them: $m_f \le \sem{f}_w(T) \le M_f$. When
+we compare two times $T < T'$, we assume that the data observed on
+$[T, T']$ is \emph{consistent} with the bounds: $m_f \le \sem{f}_w(s) \le M_f$
+and $|\sem{f}_w(s) - \sem{f}_w(s')| \le L_f|s - s'|$ for $s, s' \in [T,
+T']$. Call a valuation $\nu$ \emph{admissible} for an occurrence of a
+subformula or term if $\nu(t)$ is an evaluation time and every variable
+bound above the occurrence is assigned a value in its quantifier range.
+All statements about $\nu$ below are for admissible valuations.
+
+\subsection{Completion classes}
+
+\begin{definition}[Completion class]
+\label{def:completions}
+A \emph{completion} of $w_{[0,T]}$ is a trace on
+$[0, T + \Hp(\varphi)]$ or longer that agrees with $w$ on $[0, T]$. A
+\emph{completion class} $\Comp_T$ is a set of completions. We use:
+\begin{itemize}
+  \item the \emph{Lipschitz class} $\Lip_T(m, M, L)$: for each $f \in F$,
+        the continuation $g_f$ satisfies $g_f(T) = \sem{f}_w(T)$,
+        $m_f \le g_f \le M_f$, and
+        $|g_f(s) - g_f(s')| \le L_f|s - s'|$ for $s, s' \ge T$; with
+        $L_f = \infty$ this is the \emph{bounds-only class};
+  \item the \emph{step class} $\Step_T(U)$: $g_f$ is constant equal to
+        $u_{f,j}$ on $[T + j\Delta, T + (j+1)\Delta)$, $j \ge 0$, with
+        $u_{f,0} = \sem{f}_w(T)$ and $u \in U$ for a polytope $U$.
+\end{itemize}
+\end{definition}
+
+\begin{definition}[Adequacy and prefix-closure]
+\label{def:adequacy}
+$\Comp_T$ is \emph{adequate} for a system if the trace the system
+produces belongs to $\Comp_T$. A family $(\Comp_T)_T$ is
+\emph{prefix-closed} if $\Comp_{T'} \subseteq \Comp_T$ for $T' > T$
+whenever the data observed on $(T, T']$ is consistent with the class. We
+use this notion only for the two classes of
+Definition~\ref{def:completions}. For them, ``consistent'' means
+the hypotheses of Lemma~\ref{lem:prefixclosed}(i) and~(ii),
+respectively.
+\end{definition}
+
+\begin{remark}
+\label{rem:adequacy}
+$\Lip_T$ is adequate for linearly interpolated data whose samples respect
+the bounds with consecutive differences at most $L_f\Delta$, and the
+family is prefix-closed (triangle inequality at the junction).
+$\Step_T$ is \emph{not} adequate for linearly interpolated data; it is
+adequate for step-shaped signals (Boolean modes, set-points) under
+zero-order hold. There the sample taken at $T$ is held on
+$[T, T + \Delta)$, which is why $u_{f,0} = \sem{f}_w(T)$ is fixed. In
+effect the step prefix is known up to $T + \Delta$. Section~\ref{sec:exact}
+restricts $U$ to the samples $u_{f,0}, \dots, u_{f,k}$ that can be read.
+This projection depends on $T$, but it changes no robustness value
+(Lemma~\ref{lem:locality}). Prefix-closure, and hence
+Proposition~\ref{thm:monotone}, is therefore applied to the unprojected,
+time-invariant family of Lemma~\ref{lem:prefixclosed}(ii).
+Section~\ref{sec:robustness} discusses what happens when the data
+violates the assumptions.
+\end{remark}
+\begin{lemma}[Prefix-closure]
+\label{lem:prefixclosed}
+Let $T' > T$.
+\begin{enumerate}[label=(\roman*)]
+  \item \emph{Lipschitz class.} Suppose that for each $f \in F$ the observed
+        signal on $[T, T']$ satisfies $m_f \le \sem{f}_w(s) \le M_f$ and
+        $|\sem{f}_w(s) - \sem{f}_w(s')| \le L_f|s - s'|$ for all
+        $s, s' \in [T, T']$. Then
+        $\Lip_{T'}(m, M, L) \subseteq \Lip_T(m, M, L)$.
+  \item \emph{Step class.} Let each $U_T$ be given by the time-invariant
+        constraints $m_f \le u_{f,j} \le M_f$ and
+        $|u_{f,j+1} - u_{f,j}| \le D_f$ for all $j \ge 0$, and let
+        $T' = T + k\Delta$. Suppose $w$ is step-shaped on $[T, T']$, with
+        value $a_{f,j}$ on $[T + j\Delta, T + (j+1)\Delta)$ for
+        $0 \le j < k$. Set $a_{f,k} = \sem{f}_w(T')$, and suppose
+        $a_{f,0}, \dots, a_{f,k}$ satisfy the same box and jump
+        constraints. Then
+        $\Step_{T'}(U_{T'}) \subseteq \Step_T(U_T)$.
+\end{enumerate}
+In particular, both families are prefix-closed in the sense of
+Definition~\ref{def:adequacy}.
+\end{lemma}
+\begin{proof}
+\emph{(i) Lipschitz class.}
+Let $w'' \in \Lip_{T'}(m, M, L)$ with continuations $g'_f$ on
+$[T', \infty)$. Then $w''$ agrees with $w$ on $[0, T'] \supseteq [0, T]$.
+Its continuation from $T$ is $h_f = \sem{f}_w$ on $[T, T']$ and
+$h_f = g'_f$ on $[T', \infty)$. These agree at $T'$ because
+$g'_f(T') = \sem{f}_w(T')$, and $h_f(T) = \sem{f}_w(T)$. Both parts satisfy
+the value bounds. For the slope bound, take $T \le s \le s'$. If both
+points lie in $[T, T']$ or both in $[T', \infty)$, the bound holds by
+assumption. Otherwise $s \le T' \le s'$, and
+\[
+|h_f(s') - h_f(s)| \le |g'_f(s') - g'_f(T')| + |\sem{f}_w(T') - \sem{f}_w(s)|
+\le L_f(s' - T') + L_f(T' - s) = L_f(s' - s).
+\]
+Hence $w'' \in \Lip_T(m, M, L)$. For $L_f = \infty$ there is no slope
+condition to check.
+
+\emph{(ii) Step class.} Prefix-closure for this class depends on how the
+polytopes $U_T$ are chosen for different $T$; the lemma fixes the natural
+time-invariant family. A completion in $\Step_{T'}(U_{T'})$ has samples $u'$ with
+$u'_{f,0} = a_{f,k}$. Viewed from $T$, it is the step completion with
+samples $u = (a_{f,0}, \dots, a_{f,k-1}, u'_{f,0}, u'_{f,1}, \dots)$,
+and $u_{f,0} = a_{f,0} = \sem{f}_w(T)$. Every box constraint on $u$ holds,
+either by consistency or because $u' \in U_{T'}$. Every jump constraint
+involves two consecutive entries that are either both observed (this
+includes the junction pair $a_{f,k-1}, a_{f,k} = u'_{f,0}$) or both
+in $u'$. So $u \in U_T$. For a general family, the condition needed is
+exactly this one: concatenating consistent observed samples with any
+$u' \in U_{T'}$ yields a point of $U_T$.
+\end{proof}
+
+\subsection{The interval and its basic properties}
+
+\begin{definition}[Robust satisfaction interval]
+\label{def:rosi}
+\[
+\lo_T(t) = \inf_{w' \in \Comp_T} \rob(w', t, \varphi),
+\qquad
+\up_T(t) = \sup_{w' \in \Comp_T} \rob(w', t, \varphi).
+\]
+Reads after $T$ are answered by the completion. (Since $t \ge \Hm$, no
+read is before $0$; see Lemma~\ref{lem:locality}.) We write
+$\lo_T(\nu, \psi)$ and $\up_T(\nu, \psi)$ for the same infimum and
+supremum of $\rob(w', \nu, \psi)$ for a subformula $\psi$, and use the
+conventions $\inf\emptyset = +\infty$, $\sup\emptyset = -\infty$.
+\end{definition}
+
+\begin{proposition}[Verdict soundness]
+\label{thm:verdict}
+If $\lo_T(t) > 0$, every $w' \in \Comp_T$ satisfies $w', t \models
+\varphi$; if $\up_T(t) < 0$, every $w' \in \Comp_T$ violates $\varphi$
+at $t$. If $\Comp_T$ is adequate, the same holds for the produced trace.
+\end{proposition}
+\begin{proof}
+Suppose $\lo_T(t) > 0$ and let $w' \in \Comp_T$. Because $\lo_T(t)$ is a
+lower bound of $\{\rob(w'', t, \varphi) : w'' \in \Comp_T\}$, we have
+$\rob(w', t, \varphi) \ge \lo_T(t) > 0$. Theorem~\ref{thm:robsound},
+applied to $w'$ and a valuation with $t \mapsto t$, gives
+$w', t \models \varphi$. Symmetrically, if $\up_T(t) < 0$ then
+$\rob(w', t, \varphi) \le \up_T(t) < 0$ for every $w' \in \Comp_T$, so
+$w', t \not\models \varphi$. If $\Comp_T$ is adequate, the produced trace
+is one of these $w'$, so both statements apply to it. (If
+$\Comp_T = \emptyset$, the statements are vacuous.)
+\end{proof}
+
+\begin{lemma}[Locality]
+\label{lem:locality}
+$\rob(w, t, \varphi)$ depends only on $w$ restricted to
+$[t - \Hm(\varphi), t + \Hp(\varphi)]$.
+\end{lemma}
+\begin{proof}
+Fix $t_0 \ge \Hm(\varphi)$, let $W = [t_0 - \Hm(\varphi), t_0 + \Hp(\varphi)]$,
+and let $w_1, w_2$ be traces defined on (at least) $W$ with
+$\sem{f}_{w_1}(s) = \sem{f}_{w_2}(s)$ for all $f \in F$ and $s \in W$.
+
+Call a valuation $\nu$ \emph{admissible} for an occurrence of a
+subformula or term of $\varphi$ if $\nu(t) = t_0$ and every variable bound
+above that occurrence is assigned a value in its quantifier range. By the
+definition of the horizons~\cite[Def.~5]{chalupa2026}:
+\begin{itemize}
+  \item[(H)] for every read $f(t + \delta)$ of $\varphi$ and every $\nu$
+        admissible for it, $-\Hm(\varphi) \le \sem{\delta}_\nu \le
+        \Hp(\varphi)$, so $\sem{t + \delta}_\nu \in W$.
+\end{itemize}
+(Time terms contain no reads, so $\sem{\delta}_\nu$ does not depend on
+the trace.)
+
+\emph{Terms.} For every term $\theta$ of $\varphi$ and every admissible
+$\nu$, $\sem{\theta}_{w_1,\nu} = \sem{\theta}_{w_2,\nu}$. We argue by
+induction on $\theta$. Variables, constants and time terms do not depend
+on the trace. Sums and differences follow from the induction hypothesis.
+For a read, $\varphi$ is temporal, so the read has the form
+$f(t + \delta)$. By (H), $s = \sem{t+\delta}_\nu \in W$, and
+$\sem{f}_{w_1}(s) = \sem{f}_{w_2}(s)$.
+
+\emph{Formulas.} For every subformula $\psi$ and every $\nu$ admissible
+for $\psi$, $\rob(w_1, \nu, \psi) = \rob(w_2, \nu, \psi)$. We argue by
+induction on $\psi$, using Definition~\ref{def:rob}. For an atom, both
+sides are the difference of equal term values. For $\neg$ and $\lor$,
+each side applies the same operation ($-$ or $\max$) to equal arguments.
+For $\exists x \in J.\,\psi'$: for every $a \in J$, the valuation
+$\nu[x \leftarrow a]$ is admissible for $\psi'$, so by the induction
+hypothesis the two families $(\rob(w_i, \nu[x\leftarrow a], \psi'))_{a
+\in J}$ coincide, and so do their suprema.
+
+Definedness under~\cite[Remark~1]{chalupa2026} also agrees: by (H) every
+read is at a time in $W$, where both traces are defined. Applying the
+claim to $\psi = \varphi$ with $\nu(t) = t_0$ proves the lemma.
+
+\emph{Remark.} The correctness theorem for past-time
+formulas~\cite[Thm.~5.1]{chalupa2026} uses only the backward half of this
+statement, because for pSFO $\Hp = 0$. We need both halves.
+\end{proof}
+
+\begin{proposition}[Monotone refinement]
+\label{thm:monotone}
+If $(\Comp_T)_T$ is prefix-closed, $T' > T$, and the data observed on
+$(T, T']$ is consistent with the class (for $\Lip$ and $\Step$: the
+hypotheses of Lemma~\ref{lem:prefixclosed}), then
+$[\lo_{T'}(t), \up_{T'}(t)] \subseteq [\lo_T(t), \up_T(t)]$.
+\end{proposition}
+\begin{proof}
+By prefix-closure (Definition~\ref{def:adequacy}), and with the standing
+hypothesis that the data observed on $(T, T']$ is consistent with the
+class, $\Comp_{T'} \subseteq \Comp_T$. Write
+$V' = \{\rob(w', t, \varphi) : w' \in \Comp_{T'}\}$ and
+$V = \{\rob(w', t, \varphi) : w' \in \Comp_T\}$. Then $V' \subseteq V$.
+Every lower bound of $V$ is a lower bound of $V'$, so
+$\lo_T(t) = \inf V \le \inf V' = \lo_{T'}(t)$. Dually,
+$\up_{T'}(t) = \sup V' \le \sup V = \up_T(t)$. Hence
+$\lo_T(t) \le \lo_{T'}(t)$ and $\up_{T'}(t) \le \up_T(t)$, which is the
+claimed inclusion. (If $\Comp_{T'} = \emptyset$, then
+$\lo_{T'}(t) = +\infty$, $\up_{T'}(t) = -\infty$, and the interval at
+$T'$ is empty.) Completions in $\Comp_{T'}$ are defined on a longer
+domain than those in $\Comp_T$. This does not matter, because by
+Lemma~\ref{lem:locality} the value $\rob(w', t, \varphi)$ depends only on
+$[t - \Hm, t + \Hp]$, which is contained in $[0, T + \Hp]$ because
+$\Hm \le t \le T$.
+\end{proof}
+
+\begin{lemma}[Quantitative pastification]
+\label{lem:qpast}
+For $h \ge \Hp(\varphi)$,
+$\rob(w, \nu, \varphi) = \rob(w, \nu', \Past_h(\varphi))$ where
+$\nu'(t) = \nu(t) + h$ and $\nu'(x) = \nu(x)$ otherwise.
+\end{lemma}
+\begin{proof}
+We assume, renaming bound variables if needed, that $t$ is never bound
+in $\varphi$. Then the substitution $t \mapsto t - h$ is capture-free,
+and $\Past_h$ commutes with every connective:
+$\Past_h(\neg\psi) = \neg\Past_h(\psi)$,
+$\Past_h(\psi_1 \lor \psi_2) = \Past_h(\psi_1) \lor \Past_h(\psi_2)$, and
+$\Past_h(\exists x \in J.\,\psi) = \exists x \in J.\,\Past_h(\psi)$.
+
+\emph{Terms.} For every term $\theta$ and every valuation $\nu$, with
+$\nu'$ defined as in the statement,
+$\sem{\theta[t \mapsto t - h]}_{w,\nu'} = \sem{\theta}_{w,\nu}$. This is
+the identity used in the proof of~\cite[Thm.~4.1]{chalupa2026}. We argue
+by induction on $\theta$. For $\theta = t$:
+$\sem{t - h}_{\nu'} = \nu(t) + h - h = \nu(t)$. For a variable
+$x \ne t$: $\nu'(x) = \nu(x)$. Constants are unchanged. Sums and
+differences follow from the induction hypothesis. For a read:
+$\sem{f(\tau[t\mapsto t-h])}_{w,\nu'} =
+\sem{f}_w(\sem{\tau[t \mapsto t-h]}_{\nu'}) = \sem{f}_w(\sem{\tau}_\nu)
+= \sem{f(\tau)}_{w,\nu}$.
+
+\emph{Formulas.} We prove $\rob(w,\nu,\psi) = \rob(w,\nu',\Past_h(\psi))$
+for every subformula $\psi$ and every $\nu$, by induction on $\psi$,
+using Definition~\ref{def:rob}. Atoms follow from the term identity.
+Negation and disjunction apply $-$ and $\max$ to arguments that are
+equal by the induction hypothesis. For $\exists x \in J.\,\psi$: since
+$x \ne t$, $(\nu[x \leftarrow a])' = \nu'[x \leftarrow a]$, so
+\[
+\rob(w,\nu',\Past_h(\exists x \in J.\,\psi))
+= \sup_{a \in J}\rob(w,\nu'[x\leftarrow a],\Past_h(\psi))
+= \sup_{a \in J}\rob(w,\nu[x\leftarrow a],\psi)
+= \rob(w,\nu,\exists x \in J.\,\psi).
+\]
+Every read is made at the same time on both sides, so definedness
+under~\cite[Remark~1]{chalupa2026} is also preserved, and quantifiers
+range over the same defined instantiations.
+
+The identity holds for every $h$. The hypothesis $h \ge \Hp(\varphi)$ is
+used only to make $\Past_h(\varphi)$ a past-time formula, which is what
+the monitor of~\cite{chalupa2026} requires.
+\end{proof}
+
+\begin{theorem}[Convergence]
+\label{thm:convergence}
+If $T \ge t + \Hp(\varphi)$ and $\Comp_T \ne \emptyset$, then
+$\lo_T(t) = \up_T(t) = \rob(w, t, \varphi)$, which equals the output of the monitor of~\cite{chalupa2026}
+for $\Past_{\Hp}(\varphi)$ at time $t + \Hp(\varphi)$.
+\end{theorem}
+\begin{proof}
+Let $W = [t - \Hm(\varphi), t + \Hp(\varphi)]$. Since $t \ge \Hm(\varphi)$
+and $T \ge t + \Hp(\varphi)$, we have $W \subseteq [0, T]$. Every
+$w' \in \Comp_T$ agrees with $w$ on $[0, T]$, hence on $W$. By
+Lemma~\ref{lem:locality}, $\rob(w', t, \varphi) = \rob(w, t, \varphi)$,
+where the right-hand side depends only on the observed prefix. So
+$\{\rob(w', t, \varphi) : w' \in \Comp_T\} = \{\rob(w, t, \varphi)\}$,
+provided $\Comp_T \neq \emptyset$. This holds whenever $\Comp_T$ is
+adequate, and for $\Lip_T$ whenever $m_f \le \sem{f}_w(T) \le M_f$
+(take the constant continuation). Therefore
+$\lo_T(t) = \up_T(t) = \rob(w, t, \varphi)$.
+
+For the second claim, apply Lemma~\ref{lem:qpast} with
+$h = \Hp(\varphi)$: $\rob(w, t, \varphi) =
+\rob(w, t + \Hp, \Past_{\Hp}(\varphi))$. Every read of
+$\Past_{\Hp}(\varphi)$ at time $t + \Hp$ is at a time in $W$, which is
+observed, so the definedness convention of~\cite{chalupa2026} plays no
+role. By~\cite[Thm.~5.1]{chalupa2026}, the monitor outputs exactly this
+robustness of the past-time formula $\Past_{\Hp}(\varphi)$ on the
+segment containing $t + \Hp$.
+\end{proof}
+
+\begin{definition}[Time to verdict]
+\label{def:ttv}
+For an evaluation time $t$, let $T_0(t) = \lceil t/\Delta\rceil\Delta$
+be the first grid time at which $t$ can be evaluated. Define
+\[
+\TTV(t) = \min\{T \in \Delta\mathbb{N},\ T \ge T_0(t) : \lo_T(t) > 0
+\text{ or } \up_T(t) < 0\},
+\]
+and $\widehat{\TTV}(t)$ in the same way with $(\lohat_T, \uphat_T)$ of
+Sect.~\ref{sec:approx} in place of $(\lo_T, \up_T)$. The pastified
+monitor answers at $T_{\Past}(t) = \lceil (t + \Hp)/\Delta\rceil\Delta$.
+\end{definition}
+
+By Theorems~\ref{thm:convergence} and~\ref{thm:approx-sound} and
+Lemma~\ref{thm:observed},
+$\TTV(t) \le \widehat{\TTV}(t) \le T_{\Past}(t)$ whenever
+$\rob(w, t, \varphi) \ne 0$. The quantity reported in
+Sect.~\ref{sec:experiments} is the \emph{gain}
+$T_{\Past}(t) - \widehat{\TTV}(t)$ of the implemented monitor.
+
+% =====================================================================
+\section{Complexity and Exact Computation}
+\label{sec:exact}
+
+\subsection{Step completions}
+
+Throughout this subsection, fix the evaluation domain $P_d$ (a polyhedron
+of evaluation times $t$, bounded above) and let $k \ge 0$ be the least
+integer with $T + (k+1)\Delta > \sup P_d + \Hp(\varphi)$. By
+Lemma~\ref{lem:locality}, only the samples $u_{f,0}, \dots, u_{f,k}$ of a
+step completion affect $\rob(w', t, \varphi)$ for $t \in P_d$. We
+therefore take $U$ to be a polytope in the variables $u = (u_{f,j})_{f \in
+F,\ 0 \le j \le k}$ that contains the equations $u_{f,0} = \sem{f}_w(T)$.
+(If $U$ is given over more samples, replace it by its projection, which
+is again a polytope.) For $u \in U$, let $w_u$ be the step completion with
+samples $u$. The map $u \mapsto w_u$ is a bijection between $U$ and
+$\Step_T(U)$ restricted to $[0, T + (k+1)\Delta)$.
+
+\begin{definition}[Parametric signal pieces]
+\label{def:parampieces}
+For $f \in F$, let $P^u_f$ be the list of the observed pieces of $f$ on
+$[0, T)$, viewed as polyhedra over $(t_f, v_f, u)$ that do not constrain
+$u$, followed by the polyhedra
+$\{T + j\Delta \le t_f < T + (j+1)\Delta,\ v_f = u_{f,j}\}$ for
+$j = 0, \dots, k$.
+\end{definition}
+
+For every $u^* \in U$, the slice
+$\{(t_f, v_f) : (t_f, v_f, u^*) \in \bigcup P^u_f\}$ is the graph of
+$\sem{f}_{w_{u^*}}$ on $[0, T + (k+1)\Delta)$. This is the only property
+of $P^u_f$ used below.
+
+\begin{lemma}[Finite parametrization]
+\label{lem:param}
+Run \alg{FormulaRobust} of~\cite{chalupa2026} on $\varphi$ and
+$P_d \sqcap U$ with signal pieces $P^u_f$, treating $u$ as free
+variables. The result $(P, v)$ encodes the function
+$R(t, u) = \rob(w_u, t, \varphi)$ on $P_d \times U$ (together with the
+free variables of $\varphi$ other than $t$, if any). In particular, $R$
+is affine on each of finitely many polyhedra covering $P_d \times U$.
+\end{lemma}
+\begin{proof}
+We prove the following claim. For every term $\theta$ and every
+subformula $\psi$ of $\varphi$, the outputs of \alg{Term} and
+\alg{FormulaRobust} on a domain $P'_d \subseteq P_d \sqcap U$ (over $t$,
+the variables bound above the occurrence, and $u$) encode
+$\nu \mapsto \sem{\theta}_{w_{\nu(u)}, \nu}$ and
+$\nu \mapsto \rob(w_{\nu(u)}, \nu, \psi)$ on $P'_d$. Here $\nu(u)$ is the
+part of the valuation that assigns the sample variables.
+
+The proof follows the inductions behind (C3) in~\cite[App.~A.3]{chalupa2026},
+with the trace $w$ replaced by $w_{\nu(u)}$ at each point $\nu$. We check
+each case.
+
+\emph{Constants and variables} ($n$, $r$, $\tv$): the output
+$\{v = c\} \sqcap P'_d$ does not depend on the trace.
+
+\emph{Reads.} A read has the form $f(\tau)$, and \alg{Term} returns
+$P^u_f[t_f \mapsto \tau, v_f \mapsto v] \sqcap P'_d$. For $\nu \in P'_d$
+and $a \in \R$, $\nu[v \leftarrow a]$ belongs to this union if and only
+if $(\sem{\tau}_\nu, a, \nu(u)) \in \bigcup P^u_f$. By the slice property
+this holds if and only if $\sem{\tau}_\nu < T + (k+1)\Delta$ and
+$a = \sem{f}_{w_{\nu(u)}}(\sem{\tau}_\nu)$. Since $\nu$ is admissible,
+property~(H) in the proof of Lemma~\ref{lem:locality} gives
+$0 \le \sem{\tau}_\nu \le \nu(t) + \Hp \le \sup P_d + \Hp
+< T + (k+1)\Delta$. So the output is defined on all of $P'_d$ and is
+functional with the stated value.
+
+\emph{Sums and differences, negation, disjunction.} These cases
+intersect polyhedra, add equations between fresh variables
+($v = v_1 \pm v_2$, $v'' = -v'$, $v' = v_i$ under $v_1 \ge v_2$ or
+$v_1 < v_2$), and project out $v_1, v_2$ or $v'$. These operations
+neither use the trace nor eliminate $u$. Fixing $u = u^*$ commutes with
+intersection and with projection of variables other than $u$. So at every
+point the output combines the values of the operands, which by induction
+are computed for the same trace $w_{\nu(u)}$, exactly as in the fixed-trace
+proof.
+
+\emph{Quantifiers.} \alg{FormulaRobust} recurses on
+$P'_d \sqcap \{x \in J\}$ and calls \alg{EliminateBySup} on $x$. By
+induction the recursive output is functional and encodes
+$\nu \mapsto \rob(w_{\nu(u)}, \nu, \psi')$, where $x$ is among the
+variables of $\nu$ and $u$ is not touched. (C2) holds for an arbitrary
+parameter vector, here $Y = (t, \text{other variables}, u)$. It therefore
+gives an encoding of
+$\nu \mapsto \sup_{b \in J}\rob(w_{\nu(u)}, \nu[x \leftarrow b], \psi')
+= \rob(w_{\nu(u)}, \nu, \exists x \in J.\,\psi')$, on the points $\nu$
+of the domain for which $J \ne \emptyset$. This includes the
+normalization (\alg{NormalizeObj}) and dominated-point removal inside
+\alg{EliminateBySup}. Both are covered by (C2), and neither assumes that
+$Y$ is fixed or that $Y$ contains only $t$ and bound variables.
+
+Taking $\psi = \varphi$ and $P'_d = P_d \sqcap U$ proves the encoding
+claim. Each output polyhedron is convex and functional in $v$, so $v$ is
+an affine function of the other variables on it. The projections of the
+finitely many polyhedra onto $(t, u)$ cover $P_d \times U$.
+\end{proof}
+
+\begin{remark}[Linear interpolation]
+Under linear interpolation, a future value at time $\tau$ in
+$[t_j, t_{j+1}]$ is $u_j + (\tau - t_j)(u_{j+1} - u_j)/\Delta$, a product
+of unknowns when $\tau$ depends on quantified variables. This leaves
+linear arithmetic, which is why Lemma~\ref{lem:param} is restricted to
+step completions.
+\end{remark}
+
+\paragraph{Infimum elimination.}
+Negation of an encoding is
+$\textsc{Neg}(P, v) = (\textsc{Eliminate}(\{v\}, P \sqcap \{\bar v = -v\}),
+\bar v)$ with $\bar v$ fresh. It is the negation case of
+\alg{FormulaRobust}, and it maps an encoding of $g$ to an encoding of
+$-g$ on the same domain. We define
+\begin{align*}
+\alg{EliminateByInf}(P, v, x, I) &= \textsc{Neg}\big(\alg{EliminateBySup}(\textsc{Neg}(P, v), x, I)\big),\\
+\alg{PlpMinimize}(P, o, x, v') &= \textsc{Neg}\big(\alg{PlpMaximize}(P, -o, x, \bar v)\big)
+  \text{ with result variable renamed to } v'.
+\end{align*}
+Unrolled, \alg{PlpMinimize} takes the lower bound on $x$ when $\alpha > 0$
+and the upper bound when $\alpha < 0$. When the relevant side is
+unbounded it outputs $-\infty$. When several bounds compete, it splits
+on which one is tightest, as \alg{PlpMaximize} does. Correspondingly,
+\alg{EliminateByInf} keeps the smallest value at each point. A direct
+implementation of this mirror image computes the same encoding.
+
+\begin{lemma}[Correctness of \alg{EliminateByInf} and \alg{PlpMinimize}]
+\label{lem:elinf}
+If $(P, v)$ is functional in $v$, then $\alg{EliminateByInf}(P, v, x, I)$
+encodes
+$y \mapsto \inf\{a : \exists b \in I.\ (y, b, a) \in \bigcup P\}$
+on the set of $y$ for which this set is non-empty. For convex $P$ and
+affine $o$, $\alg{PlpMinimize}(P, o, x, v')$ is defined exactly at the
+$y$ with $\{x : (y, x) \in P\} \ne \emptyset$, and there
+$v' = \inf\{o(y, x) : (y, x) \in P\}$.
+\end{lemma}
+\begin{proof}
+Let $V_y = \{a : \exists b \in I.\ (y, b, a) \in \bigcup P\}$.
+$\textsc{Neg}(P, v)$ is functional in $\bar v$ and contains $(y, b, -a)$
+exactly when $P$ contains $(y, b, a)$. So the set computed for it by
+(C2) is $-V_y$, on the same domain. By (C2), the inner call encodes
+$y \mapsto \sup(-V_y) = -\inf V_y$ wherever $V_y \ne \emptyset$. The outer
+$\textsc{Neg}$ turns this into an encoding of $\inf V_y$. The
+statement for \alg{PlpMinimize} follows in the same way from (C1) and
+$\inf_x o = -\sup_x(-o)$. The marker $v' = +\infty$ that
+\alg{PlpMaximize} emits for unbounded objectives becomes $-\infty$ under
+$\textsc{Neg}$. No such marker arises in Algorithm~\ref{alg:exact},
+because $U$ and all quantifier ranges are bounded.
+\end{proof}
+
+\begin{algorithm}[ht]
+\caption{Exact interval for step completions}
+\label{alg:exact}
+\begin{algorithmic}[1]
+\Require temporal bounded-response $\varphi$; signal pieces $P_f$
+  observed on $[0, T)$; polytope $U$ over $(u_{f,j})_{j \le k}$ containing
+  $u_{f,0} = \sem{f}_w(T)$; evaluation domain $P_d$
+\Ensure $(P_\ell, v_\ell)$ and $(P_\upsilon, v_\upsilon)$ encoding
+  $\lo_T$ and $\up_T$ on $P_d$
+\For{$f \in F$, $j = 0, \dots, k$}
+  \State $P_f \gets P_f \sqcup \{T + j\Delta \le t_f < T + (j+1)\Delta,\ v_f = u_{f,j}\}$
+\EndFor
+\State $(P, v) \gets \Call{FormulaRobust}{\varphi, P_d \sqcap U}$
+  \Comment{\cite[Alg.~2]{chalupa2026}, unchanged}
+\State $(P_\upsilon, v_\upsilon) \gets (P, v)$;\ \ $(P_\ell, v_\ell) \gets (P, v)$
+\For{each sample variable $u_{f,j}$, in any order}
+  \State $(P_\upsilon, v_\upsilon) \gets \Call{EliminateBySup}{P_\upsilon, v_\upsilon, u_{f,j}, \R}$
+  \State $(P_\ell, v_\ell) \gets \Call{EliminateByInf}{P_\ell, v_\ell, u_{f,j}, \R}$
+    \Comment{Lemma~\ref{lem:elinf}}
+\EndFor
+\State \Return $(P_\ell, v_\ell), (P_\upsilon, v_\upsilon)$
+\end{algorithmic}
+\end{algorithm}
+
+Passing $I = \R$ is correct because the constraints of $U$, including
+those that couple different samples, are already in the polyhedra.
+Each elimination therefore ranges over the current slice. The following
+fact makes this precise.
+
+\begin{lemma}[Iterated optimization over a coupled set]
+\label{lem:iterated}
+Let $\Omega \subseteq A \times B$ and $g : \Omega \to \Rext$. For $a \in A$ let
+$\Omega_a = \{b : (a, b) \in \Omega\}$ and $\pi \Omega = \{a : \Omega_a \ne \emptyset\}$. Then
+$\sup_{(a,b) \in \Omega} g(a, b) = \sup_{a \in \pi \Omega}\sup_{b \in \Omega_a} g(a, b)$,
+and likewise for $\inf$.
+\end{lemma}
+\begin{proof}
+$\Omega$ is the disjoint union of the slices $\{a\} \times \Omega_a$ for
+$a \in \pi \Omega$. The supremum of $g$ over a union of sets is the supremum
+of the suprema over the parts: each part's supremum is at most the
+total, and every value $g(a,b)$ is at most the supremum of its own part.
+The same argument applies to $\inf$.
+\end{proof}
+
+\begin{theorem}[Correctness of Algorithm~\ref{alg:exact}]
+\label{thm:exact}
+If $U \ne \emptyset$, Algorithm~\ref{alg:exact} returns encodings of
+$t \mapsto \lo_T(t)$ and $t \mapsto \up_T(t)$ on $P_d$ for the class
+$\Step_T(U)$. In particular, these functions are piecewise-affine and
+computable.
+\end{theorem}
+\begin{proof}
+After lines 1--3 the pieces are those of
+Definition~\ref{def:parampieces}. By Lemma~\ref{lem:param}, line 4
+returns an encoding of $R(t, u) = \rob(w_u, t, \varphi)$ on
+$P_d \times U$. Order the sample variables as $u^1, \dots, u^N$, in the
+order in which the loop eliminates them, and let $R_n$ be the function
+encoded by $(P_\upsilon, v_\upsilon)$ after $n$ iterations. We show by
+induction on $n$ that $R_n(t, u^{n+1}, \dots, u^N) = \sup\{R(t, u) : u \in
+U,\ u \text{ extends } (u^{n+1}, \dots, u^N)\}$ on the projection of
+$P_d \times U$ that forgets $u^1, \dots, u^n$. The case $n = 0$ is
+Lemma~\ref{lem:param}. For the step, (C2) with $x = u^{n+1}$ and
+$I = \R$ gives
+$R_{n+1}(y) = \sup_b R_n(y, b)$ over the $b$ with $(y, b)$ in the
+domain of $R_n$. Lemma~\ref{lem:iterated}, applied to the slices of
+$U$, turns the iterated supremum into a joint one.
+After $N$ iterations, $R_N(t) = \sup_{u \in U} R(t, u)$ for all
+$t \in P_d$, because $U \ne \emptyset$. Since $u \mapsto w_u$ is a
+bijection between $U$ and the restrictions of $\Step_T(U)$ to
+$[0, T + (k+1)\Delta)$, and $\rob(w', t, \varphi)$ depends only on that
+part of $w'$ (Lemma~\ref{lem:locality}), this is $\up_T(t)$. The argument
+for $(P_\ell, v_\ell)$ is identical, with Lemma~\ref{lem:elinf} in place
+of (C2) and $\inf$ in place of $\sup$.
+\end{proof}
+
+\begin{remark}[Cost]
+The number of parameters is about $|F| \cdot (t + \Hp - T)/\Delta$; for
+the F-16 property of~\cite{chalupa2026} ($\Hp = 20$, $\Delta = 0.033$)
+this is about $600$ per signal. We use Algorithm~\ref{alg:exact} as a
+reference on small instances (Sect.~\ref{sec:experiments}).
+\end{remark}
+
+\begin{theorem}[Hardness]
+\label{thm:hard}
+The following problem is NP-hard: given a temporal bounded-response
+formula $\varphi$, a prefix $w_{[0,T]}$, a polytope $U$, an evaluation
+time $t$ and $c \in \mathbb{Q}$, decide whether $\lo_T(t) < c$ for
+$\Step_T(U)$. Hardness holds already for quantifier-free $\varphi$, one
+signal, $\Delta = 1$, a box $U$, and $c = 0$. The same holds for the
+Lipschitz class $\Lip_T(-1, 2, 3)$, and for piecewise-linear completions
+whose samples range over a box.
+\end{theorem}
+\begin{proof}
+We reduce from 3-SAT. Let $\Phi = \bigwedge_{q=1}^{p} C_q$ be a CNF over
+Boolean variables $b_1, \dots, b_n$. Use one signal $x$, $\Delta = 1$,
+$T = 0$, $w(0) = 0$, $t = 0$, and
+$U = \{u_0 = 0\} \times [-1, 2]^n$. Under $\Step_0(U)$, the read
+$x(t + i)$ at $t = 0$ returns $u_i$ for $1 \le i \le n$. Define
+\[
+B_i = (x(t+i) < 0) \lor (1 < x(t+i)), \qquad
+\lambda(b_i) = (\tfrac12 < x(t+i)), \qquad
+\lambda(\neg b_i) = (x(t+i) < \tfrac12),
+\]
+$\psi = \bigwedge_i B_i \land \bigwedge_q \bigvee_{\ell \in C_q} \lambda(\ell)$,
+and $\varphi = \neg\psi$. The formula is temporal, quantifier-free, has
+size $O(n + p)$, and has $\Hp = n$ and $\Hm = 0$. By
+Definition~\ref{def:rob},
+$\rob(w_u, 0, \psi) = \min\big(\min_i \max(-u_i, u_i - 1),\
+\min_q \max_{\ell \in C_q} \rob_\ell(u)\big)$, where
+$\rob_{b_i}(u) = u_i - \frac12$ and $\rob_{\neg b_i}(u) = \frac12 - u_i$.
+
+If $\Phi$ is satisfied by an assignment $\beta$, let $u_i = 2$ if
+$\beta(b_i)$ holds and $u_i = -1$ otherwise. Then every $B_i$ has
+robustness $1$, every true literal has robustness $\frac32$, and
+$\rob(w_u, 0, \psi) \ge 1 > 0$. Conversely, suppose
+$\rob(w_u, 0, \psi) > 0$ for some $u \in U$. Each $B_i$ then has positive
+robustness, so $u_i < 0$ or $u_i > 1$. Set $\beta(b_i)$ to hold if and
+only if $u_i > 1$. Each clause has a literal of positive robustness. If
+that literal is $b_i$ then $u_i > \frac12$, hence $u_i > 1$ and
+$\beta(b_i)$ holds. If it is $\neg b_i$ then $u_i < \frac12$, hence
+$u_i < 0$ and $\beta(b_i)$ fails. So $\beta$ satisfies $\Phi$. Hence
+$\Phi$ is satisfiable if and only if $\sup_{u \in U}\rob(w_u, 0, \psi) > 0$.
+Since $\rob(\cdot, \varphi) = -\rob(\cdot, \psi)$, this holds if and only
+if $\lo_0(0) < 0$ for $\varphi$.
+
+For $\Lip_0(-1, 2, 3)$, the same formula works. A completion's values at
+the integer times $1, \dots, n$ play the role of $u$. The completion that
+interpolates linearly between $0$ at time $0$ and the values $u_i \in
+\{-1, 2\}$ chosen above has slope at most $3$, so it lies in the class.
+The converse direction did not use the step shape. The same interpolant
+is the piecewise-linear completion with samples $u$, which proves the
+claim for piecewise-linear completions with $U = \{u_0 = 0\} \times
+[-1,2]^n$.
+\end{proof}
+
+\begin{remark}[What hardness does and does not say]
+Theorem~\ref{thm:hard} rules out a polynomial-time exact algorithm
+unless $\mathrm{P} = \mathrm{NP}$. It does not by itself give an
+exponential lower bound. The reduction maps a 3-SAT instance with $n$
+variables and $p$ clauses to $n$ unknown samples and a formula of size
+$O(n + p)$. By the sparsification lemma, the Exponential Time Hypothesis
+(ETH) excludes $2^{o(n)}$-time algorithms for 3-SAT with $p = O(n)$
+clauses~\cite{impagliazzo2001}. Under ETH, therefore, no algorithm decides
+$\lo_T(t) < c$ in time $2^{o(N)}$, where $N$ is the number of unknown
+samples plus the size of the formula. The hardness comes from the
+Boolean structure of the formula combined with independent unknowns,
+not from the number of samples alone. With a single read per formula,
+the problem is a linear program. The interval approximation of
+Sect.~\ref{sec:approx}, in contrast, is computed for quantifier-free
+formulas by interval arithmetic in time linear in $|\varphi|$. This is
+why Sect.~\ref{sec:approx} identifies syntactic classes on which it is
+provably exact.
+\end{remark}
+
+\subsection{Rate-bounded completions}
+\label{sec:lipexact}
+
+The Lipschitz class is not determined by finitely many parameters.
+Nevertheless, on any finite set of read points it behaves like a
+polyhedron.
+
+\begin{lemma}[Extension]
+\label{lem:extension}
+Let $T < \xi_1 < \dots < \xi_n$ and $y_1, \dots, y_n \in \R$ be values
+for one signal $f$, with $m_f \le y_i \le M_f$,
+$|y_1 - \sem{f}_w(T)| \le L_f(\xi_1 - T)$, and
+$|y_{i+1} - y_i| \le L_f(\xi_{i+1} - \xi_i)$. Then some completion in
+$\Lip_T(m, M, L)$ takes the value $y_i$ at $\xi_i$ for all $i$.
+Consequently, the set of vectors of values that completions in
+$\Lip_T$ take at finitely many points after $T$ is the polyhedron
+defined by the box constraints and the Lipschitz constraints between
+all pairs of points, including $T$.
+\end{lemma}
+\begin{proof}
+Interpolate linearly through $(T, \sem{f}_w(T)), (\xi_1, y_1), \dots,
+(\xi_n, y_n)$ and continue with the constant $y_n$ after $\xi_n$. Each
+piece has slope at most $L_f$, so the continuous piecewise-linear
+function is $L_f$-Lipschitz on $[T, \infty)$. Each value is a convex
+combination of values in $[m_f, M_f]$. For $L_f = \infty$, any function
+taking the prescribed values works. For the second claim, every
+completion satisfies the pairwise constraints. Conversely, the
+constraints between consecutive points are among the pairwise ones, so
+the first part applies to each signal separately.
+\end{proof}
+
+\begin{theorem}[Upper bound for quantifier-free formulas]
+\label{thm:np}
+For quantifier-free $\varphi$, deciding $\lo_T(t) < c$ is in NP for
+$\Step_T(U)$, for piecewise-linear completions with samples in a
+polytope, and for $\Lip_T(m, M, L)$ with rational data. With
+Theorem~\ref{thm:hard}, it is NP-complete. The same holds for
+$\up_T(t) > c$.
+\end{theorem}
+\begin{proof}
+At a fixed $t$, every read of a quantifier-free temporal formula is at a
+fixed time $\xi_k = t + \delta_k$. Push negations to the atoms; the
+negated atom has robustness $\sem{\theta_1} - \sem{\theta_2}$. The
+robustness is then a tree of $\min$ (for $\land$) and $\max$ (for
+$\lor$) over affine functions $h_\alpha(y)$ of the vector $y$ of read
+values. Now $\min(a, b) < c$ holds if and only if $a < c$ or $b < c$,
+and $\max(a, b) < c$ holds if and only if both $a < c$ and $b < c$. So
+$\rob < c$ holds if and only if, for some choice of one child at each
+$\min$ node, all atoms $\alpha$ in the resulting set $A$ satisfy
+$h_\alpha(y) < c$. The certificate is this choice, of polynomial size.
+It remains to check that the strict linear system $h_\alpha(y) < c$,
+$\alpha \in A$, has a solution $y$ in the set $Y$ of feasible read
+vectors. For the step class and for piecewise-linear completions, we do
+not project. Each read is an affine function $y = Gu + g$ of the
+samples, so we solve the system $h_\alpha(Gu + g) < c$ for $u \in U$ in
+the space of samples, where $U$ is given by its inequalities. (The
+projection of $U$ onto the read values may have exponentially many
+facets.) For $\Lip_T$, $Y$ is given directly by the polynomially many
+inequalities of Lemma~\ref{lem:extension}, together with
+$y_k = \sem{f_k}_w(\xi_k)$ for reads at $\xi_k \le T$. In all cases the
+system is a polynomial-size set of linear inequalities, some of them
+strict. Its feasibility is decidable in polynomial time by linear
+programming (maximize the slack). The case of $\up_T$ is symmetric.
+\end{proof}
+
+\begin{theorem}[Approximate computation for rate-bounded completions]
+\label{thm:lipapprox}
+Let all $L_f$ be finite. Given $\varphi$, the prefix, $t$, and a
+rational $\varepsilon > 0$, one can compute rationals $\lo', \up'$
+with $|\lo' - \lo_T(t)| \le \varepsilon$ and
+$|\up' - \up_T(t)| \le \varepsilon$ for $\Lip_T(m, M, L)$. If $\varphi$
+is quantifier-free, the values can be computed exactly.
+\end{theorem}
+\begin{proof}
+Let $L^w_f$ be the largest slope of the linearly interpolated prefix of
+$f$ on $[0, T]$, and $\Lambda = \max_f \max(L_f, L^w_f)$. Every
+completion in $\Lip_T$ is $\Lambda$-Lipschitz on $[0, \infty)$, by the
+triangle inequality at $T$.
+
+\emph{Lipschitz dependence on variables.} For an atom $\alpha$, let
+$C_\alpha = (\Lambda + 1)|\alpha|$, where $|\alpha|$ is the number of
+symbol occurrences in $\alpha$, and let $C = \max_\alpha C_\alpha$. We
+claim that for every $w' \in \Lip_T$ and every subformula $\psi$, the map
+$\nu \mapsto \rob(w', \nu, \psi)$ is $C$-Lipschitz in the sup-norm on
+admissible valuations. At an atom, changing the variables by at most
+$\eta$ changes each time term $\tau_k$ by at most $|\tau_k|\eta$. It
+therefore changes each read by at most $\Lambda|\tau_k|\eta$, and each
+other variable occurrence by at most $\eta$. Negation and $\max$
+preserve Lipschitz constants, and so does $\sup_a$, because
+$|\sup_a g(\nu, a) - \sup_a g(\nu', a)| \le \sup_a |g(\nu, a) -
+g(\nu', a)|$.
+
+\emph{Discretization.} Replace each quantifier $\exists x \in J$ by a
+finite disjunction over an $\eta$-net $J_\eta \subseteq J$ (for
+$J = \emptyset$, keep $\bot$). Call the result $\varphi_\eta$, and let $d$
+be the quantifier nesting depth of $\varphi$. By induction on the depth,
+for every $w' \in \Lip_T$ we have
+$|\rob(w', t, \varphi) - \rob(w', t, \varphi_\eta)| \le dC\eta$. At an
+existential node with body $g$ and discretized body $g_\eta$,
+$|\sup_J g - \sup_{J_\eta} g_\eta| \le (\sup_J g - \sup_{J_\eta} g) +
+\sup_{J_\eta}|g - g_\eta| \le C\eta + (d - 1)C\eta$. Hence
+$|\inf_{\Lip_T}\rob(\cdot, t, \varphi_\eta) - \lo_T(t)| \le dC\eta$, and
+likewise for the supremum.
+
+\emph{Exact evaluation of the discretized formula.} $\varphi_\eta$ is
+quantifier-free, and at time $t$ it reads finitely many points. By
+Lemma~\ref{lem:extension}, the infimum over $\Lip_T$ is the infimum over
+the compact polyhedron $Y$ of feasible read vectors of a $\min$/$\max$
+tree of affine functions. Distribute $\max$ over $\min$ to write this as
+$\min_i \max_j h_{ij}(y)$. Then $\inf_{y \in Y}\min_i\max_j h_{ij} =
+\min_i \min\{z : z \ge h_{ij}(y)\ \forall j,\ y \in Y\}$, a finite
+minimum of linear programs with rational optima. Choose
+$\eta = \varepsilon/(dC)$, or compute exactly when $d = 0$. The supremum
+is dual.
+\end{proof}
+
+The procedure is a constructive upper bound, not a practical algorithm.
+Its cost is exponential in the number of discretized instantiations, and
+that number is exponential in $d$. It serves as ground truth on small
+instances (Sect.~\ref{sec:experiments}).
+
+\begin{remark}[Remaining open cases]
+\label{rem:open}
+Three cases remain. Exact decision of $\lo_T(t) < c$ for $\Lip_T$
+with quantifiers is open: Theorem~\ref{thm:lipapprox} gives only an
+$\varepsilon$-approximation, which does not decide the threshold when
+$\lo_T(t)$ is close to $c$. For the bounds-only class ($L_f = \infty$) with time
+quantifiers, robustness need not be continuous in the time variables,
+so the discretization argument fails. For piecewise-linear completions
+with quantified read times, the question ``$\lo_T(t) < c$?'' is a sentence
+of the first-order theory of the reals. Quantify over the samples
+$u \in U$, split each read by the sampling interval its time falls in,
+which makes the read a polynomial of degree two in the time variables
+and the samples, and express each $\sup$ and $\inf$ by its first-order
+definition. The question is therefore decidable by quantifier
+elimination~\cite{tarski1951}, but with time doubly exponential in the
+number of variables~\cite{collins1975}. Whether the last two cases admit
+algorithms comparable to Theorem~\ref{thm:lipapprox} is open.
+\end{remark}
+
+% =====================================================================
+\section{Sound Approximation via Envelopes}
+\label{sec:approx}
+
+\subsection{Envelopes and interval semantics}
+
+\begin{definition}[Envelope]
+\label{def:envelope}
+For $f \in F$,
+$\Env^T_f = \{(t_f, v_f) : t_f > T,\ m_f \le v_f \le M_f,\
+|v_f - \sem{f}_w(T)| \le L_f (t_f - T)\}$, a convex polyhedron (for
+$L_f = \infty$, drop the last constraint). The \emph{relational
+representation} of $f$ at $T$ is the union of its observed pieces on
+$[0, T]$ (including the point piece $\{t_f = T,\ v_f = \sem{f}_w(T)\}$
+when the stored segments are half-open) and $\Env^T_f$. The \emph{allowed
+values} of $f$ at time $s \ge 0$ are
+$\Allow^T_f(s) = \{v : (s, v) \text{ lies in the relational representation}\}$.
+A completion $w'$ of $w_{[0,T]}$ is \emph{inside the envelopes} if
+$\sem{f}_{w'}(s) \in \Allow^T_f(s)$ for all $f$ and $s$; we write $\Ecl_T$
+for the class of these completions.
+\end{definition}
+
+The allowed values form a closed interval
+$\Allow^T_f(s) = [\elo_f(s), \eup_f(s)]$, where
+$\elo_f(s) = \eup_f(s) = \sem{f}_w(s)$ for $s \le T$ and, for $s > T$,
+\[
+\elo_f(s) = \max\{m_f,\ \sem{f}_w(T) - L_f(s - T)\}, \qquad
+\eup_f(s) = \min\{M_f,\ \sem{f}_w(T) + L_f(s - T)\},
+\]
+read as $m_f$ and $M_f$ when $L_f = \infty$. The interval is non-empty
+because $m_f \le \sem{f}_w(T) \le M_f$. We call $\elo_f$ and $\eup_f$ the
+lower and upper \emph{edges}.
+
+\begin{lemma}[Edge completions]
+\label{lem:edges}
+For every choice of $\eta_f \in \{\elo_f, \eup_f\}$, $f \in F$, the
+completion $g$ with $\sem{f}_g = \eta_f$ belongs to $\Lip_T(m, M, L)$.
+\end{lemma}
+\begin{proof}
+$g$ agrees with $w$ on $[0, T]$. Consider $\elo_f$; the case of
+$\eup_f$ is symmetric. At $s = T$, the formula
+$\max\{m_f, \sem{f}_w(T) - L_f(s - T)\}$ gives $\sem{f}_w(T)$, because
+$m_f \le \sem{f}_w(T)$. So for finite $L_f$ the formula describes
+$\elo_f$ on all of $[T, \infty)$. There, $\elo_f$ is the maximum of a
+constant and an affine function of slope $-L_f$, so it is
+$L_f$-Lipschitz. It satisfies $m_f \le \elo_f \le \sem{f}_w(T) \le M_f$.
+For $L_f = \infty$ there is no slope condition, and
+$\elo_f(s) \in \{\sem{f}_w(T), m_f\} \subseteq [m_f, M_f]$.
+\end{proof}
+
+\begin{lemma}[Envelope containment]
+\label{lem:containment}
+For every $w' \in \Lip_T(m, M, L)$ and $s > T$,
+$(s, \sem{f}_{w'}(s)) \in \Env^T_f$. The same holds for bounded step
+and piecewise-linear completions with consecutive sample differences at
+most $L_f\Delta$.
+\end{lemma}
+\begin{proof}
+In each case below, $g_f$ is the continuation of $f$ and $g_f(T) =
+\sem{f}_w(T)$. For $L_f = \infty$, the slope constraint of $\Env^T_f$ is
+vacuous when $s > T$, so only the value bounds need to be checked.
+
+\emph{Lipschitz completions.} Let $w' \in \Lip_T(m, M, L)$ and $s > T$.
+Then $m_f \le g_f(s) \le M_f$ by definition. Since $g_f(T) =
+\sem{f}_w(T)$ and the Lipschitz condition holds on $[T, \infty)$,
+$|g_f(s) - \sem{f}_w(T)| = |g_f(s) - g_f(T)| \le L_f(s - T)$. So
+$(s, g_f(s)) \in \Env^T_f$.
+
+\emph{Step completions.} Let $g_f = u_{f,j}$ on
+$[T + j\Delta, T + (j+1)\Delta)$, with $u_{f,0} = \sem{f}_w(T)$,
+$u_{f,j} \in [m_f, M_f]$ and $|u_{f,j+1} - u_{f,j}| \le L_f\Delta$. For
+$s$ in the $j$-th interval we have $s - T \ge j\Delta$, and by the
+triangle inequality
+$|g_f(s) - \sem{f}_w(T)| = |u_{f,j} - u_{f,0}| \le \sum_{i<j}
+|u_{f,i+1} - u_{f,i}| \le jL_f\Delta \le L_f(s - T)$.
+
+\emph{Piecewise-linear completions.} Let $g_f$ interpolate samples
+$u_{f,j}$ at $T + j\Delta$ linearly, with the same hypotheses. Each linear
+piece has slope $|u_{f,j+1} - u_{f,j}|/\Delta \le L_f$, so the
+continuous piecewise-linear function $g_f$ is $L_f$-Lipschitz on
+$[T, \infty)$: for $s < s'$, sum the increments over the pieces meeting
+$[s, s']$. Each value $g_f(s)$ is a convex combination of two samples in
+$[m_f, M_f]$, so it lies in $[m_f, M_f]$. Hence $w' \in \Lip_T(m, M, L)$,
+and the first case applies.
+\end{proof}
+
+In other words, $\Lip_T(m, M, L) \subseteq \Ecl_T$, and the same holds for
+the step and piecewise-linear completions of the lemma. For
+$L = \infty$, the two classes coincide: $\Ecl_T = \Lip_T(m, M, \infty)$.
+
+\begin{definition}[Interval semantics]
+\label{def:interval}
+Define $(\lohat, \uphat)(\nu, \varphi)$ recursively:
+\begin{itemize}
+  \item $\theta_1 < \theta_2$: the minimum and maximum of
+        $\sem{\theta_2} - \sem{\theta_1}$ when each read occurrence
+        $f(\tau)$ independently takes any value in
+        $\Allow^T_f(\sem{\tau}_\nu)$;
+  \item $\neg\varphi$: $(-\uphat(\nu,\varphi), -\lohat(\nu,\varphi))$;
+  \item $\varphi_1 \lor \varphi_2$: $(\max(\lohat_1, \lohat_2),
+        \max(\uphat_1, \uphat_2))$;
+  \item $\exists x \in J.\,\varphi$:
+        $(\sup_{a \in J}\lohat(\nu[x\leftarrow a], \varphi),
+        \sup_{a \in J}\uphat(\nu[x\leftarrow a], \varphi))$.
+\end{itemize}
+When the dependence on $T$ matters we write $\lohat_T, \uphat_T$, and
+$\lohat_T(t), \uphat_T(t)$ for $\nu(t) = t$ and $\psi = \varphi$.
+\end{definition}
+
+\begin{lemma}[Atoms in closed form]
+\label{lem:atom}
+Fix an atom $\alpha = (\theta_1 < \theta_2)$ and a valuation $\nu$. Let
+$f_1(\tau_1), \dots, f_K(\tau_K)$ be the read occurrences in $\alpha$ and
+$\xi_k = \sem{\tau_k}_\nu$. There are $c \in \R$ and signs
+$\sigma_k \in \{+1, -1\}$, both independent of the trace, such that
+$\sem{\theta_2}_{w',\nu} - \sem{\theta_1}_{w',\nu} = c + \sum_k \sigma_k
+\sem{f_k}_{w'}(\xi_k)$ for every trace $w'$. Consequently
+\[
+\lohat(\nu, \alpha) = c + \sum_{\sigma_k = +1}\elo_{f_k}(\xi_k) - \sum_{\sigma_k = -1}\eup_{f_k}(\xi_k),
+\qquad
+\uphat(\nu, \alpha) = c + \sum_{\sigma_k = +1}\eup_{f_k}(\xi_k) - \sum_{\sigma_k = -1}\elo_{f_k}(\xi_k).
+\]
+\end{lemma}
+\begin{proof}
+The linear form follows by induction on value terms
+(Definition~\ref{def:syntax}). Variables $r$ and constants contribute to
+$c$. A read contributes itself with sign $+1$. A sum adds the two forms.
+A difference adds the first form and the negation of the second, so each
+read keeps a coefficient $\pm 1$. Time terms contain no reads. Taking
+$\theta_2$ minus $\theta_1$ negates the signs of the reads in $\theta_1$.
+Since the occurrences choose their values independently, the set of
+values in Definition~\ref{def:interval} is
+$c + \sum_k \sigma_k \Allow^T_{f_k}(\xi_k)$, a Minkowski sum of closed
+bounded intervals. Its minimum takes the lower end for $\sigma_k = +1$
+and the upper end for $\sigma_k = -1$; its maximum is the reverse.
+\end{proof}
+
+We call $\sigma_k$ the \emph{sign} of the $k$-th occurrence in its atom.
+A read is \emph{unknown} if $\xi_k > T$.
+
+\begin{lemma}[Monotonicity of the recursion]
+\label{lem:recmono}
+Let $(\lohat^1, \uphat^1)$ and $(\lohat^2, \uphat^2)$ be computed with the
+clauses of Definition~\ref{def:interval} for $\neg$, $\lor$, $\exists$,
+from two arbitrary atom clauses. Suppose that at every atom and every
+admissible $\nu$, $\lohat^1 \le \lohat^2$ and $\uphat^2 \le \uphat^1$.
+Then the same two inequalities hold for every subformula and every
+admissible $\nu$. If the atom clauses agree, the two semantics agree.
+\end{lemma}
+\begin{proof}
+By induction on the subformula $\psi$; both inequalities are proved
+together. Atoms are the hypothesis. For $\neg\psi'$:
+$\lohat^1(\neg\psi') = -\uphat^1(\psi') \le -\uphat^2(\psi') =
+\lohat^2(\neg\psi')$. The other inequality is symmetric. Negation swaps
+the two inequalities, which is why they must be proved together. For
+$\lor$, $\max$ is non-decreasing in each argument. For $\exists x \in J$,
+if $g_1(a) \le g_2(a)$ for all $a \in J$ then
+$\sup_J g_1 \le \sup_J g_2$. The admissible valuations
+$\nu[x \leftarrow a]$, $a \in J$, are exactly those to which the
+induction hypothesis is applied. Agreement follows from the two
+inequalities in both directions.
+\end{proof}
+
+\begin{theorem}[Soundness of the approximation]
+\label{thm:approx-sound}
+For every $w' \in \Ecl_T$, every subformula $\psi$ and every admissible
+$\nu$, $\lohat(\nu,\psi) \le \rob(w', \nu, \psi) \le \uphat(\nu,\psi)$.
+Hence, for every non-empty class $\Comp_T \subseteq \Ecl_T$, and in
+particular for $\Lip_T$,
+$\lohat_T(t) \le \lo_T(t) \le \up_T(t) \le \uphat_T(t)$.
+\end{theorem}
+\begin{proof}
+Fix $w' \in \Ecl_T$. The robustness $\rob(w', \cdot, \cdot)$ is itself
+computed by the clauses of Definition~\ref{def:interval} for $\neg$,
+$\lor$ and $\exists$ (Definition~\ref{def:rob}), with the degenerate atom
+clause $(\rob(w', \nu, \alpha), \rob(w', \nu, \alpha))$. At an atom, the
+values $\sem{f_k}_{w'}(\xi_k) \in \Allow^T_{f_k}(\xi_k)$ are one admissible
+choice of independent read values. So
+$\lohat(\nu,\alpha) \le \rob(w',\nu,\alpha) \le \uphat(\nu,\alpha)$.
+Lemma~\ref{lem:recmono} extends this to every subformula.
+For the second claim, take $\psi = \varphi$ and $\nu(t) = t$. Then
+$\lohat_T(t)$ is a lower bound of $\{\rob(w', t, \varphi) : w' \in
+\Comp_T\}$, hence at most its infimum $\lo_T(t)$. Dually,
+$\up_T(t) \le \uphat_T(t)$. Finally, $\lo_T(t) \le \up_T(t)$ because
+$\Comp_T \ne \emptyset$. For $\Lip_T$, use Lemma~\ref{lem:containment}
+and the constant continuation, which shows $\Lip_T \ne \emptyset$.
+\end{proof}
+
+\begin{corollary}
+\label{cor:approx-verdict}
+Verdicts computed from $(\lohat, \uphat)$ are sound: $\lohat > 0$
+implies $\lo > 0$ and $\uphat < 0$ implies $\up < 0$, so
+Proposition~\ref{thm:verdict} applies.
+\end{corollary}
+\begin{proof}
+Immediate from $\lohat_T(t) \le \lo_T(t)$ and $\up_T(t) \le \uphat_T(t)$
+(Theorem~\ref{thm:approx-sound}).
+\end{proof}
+
+\begin{lemma}[Exactness on observed windows]
+\label{thm:observed}
+If every read of $\varphi$ at $t$ occurs at a time $\le T$ (in
+particular if $T \ge t + \Hp$), then $\lohat = \uphat = \rob(w, t,
+\varphi)$.
+\end{lemma}
+\begin{proof}
+Here ``every read'' means every read occurrence under every valuation
+admissible for it, in the sense of the proof of
+Lemma~\ref{lem:locality}. By property~(H) there, this holds when
+$T \ge t + \Hp$. On $[0, T]$ the relational representation of $f$
+consists of the observed pieces only, because $\Env^T_f$ contains only
+times $t_f > T$. So at each read time $s \le T$ the only allowed value is
+$\sem{f}_w(s)$.
+
+We show by induction that, for every subformula $\psi$ and every
+admissible $\nu$, $\lohat(\nu,\psi) = \uphat(\nu,\psi) = \rob(w,\nu,\psi)$.
+\emph{Atom $\theta_1 < \theta_2$:} each read occurrence has exactly one
+admissible value, its value in $w$. So the set of values of
+$\sem{\theta_2} - \sem{\theta_1}$ over all choices is the singleton
+$\{\sem{\theta_2}_{w,\nu} - \sem{\theta_1}_{w,\nu}\}$, and its minimum and
+maximum are both $\rob(w,\nu,\theta_1 < \theta_2)$.
+\emph{Negation:} $(\lohat,\uphat)(\nu, \neg\psi) = (-\rob(w,\nu,\psi),
+-\rob(w,\nu,\psi))$.
+\emph{Disjunction:} both components equal
+$\max(\rob(w,\nu,\psi_1), \rob(w,\nu,\psi_2))$.
+\emph{Existential:} both components equal
+$\sup_{a \in J}\rob(w,\nu[x\leftarrow a],\psi)$.
+In each case the result is $\rob(w,\nu,\cdot)$ by
+Definition~\ref{def:rob}. Taking $\psi = \varphi$ and $\nu(t) = t$ proves
+the theorem.
+\end{proof}
+
+\begin{theorem}[Monotonicity of the approximation]
+\label{thm:approx-mono}
+Let $T' > T$ and suppose the data observed on $[T, T']$ is consistent
+with the bounds. Then for every subformula $\psi$ and admissible $\nu$,
+$[\lohat_{T'}(\nu, \psi), \uphat_{T'}(\nu, \psi)] \subseteq
+[\lohat_T(\nu, \psi), \uphat_T(\nu, \psi)]$.
+\end{theorem}
+\begin{proof}
+\emph{(i) The allowed values shrink:} $\Allow^{T'}_f(s) \subseteq
+\Allow^T_f(s)$ for all $f$ and $s \ge 0$. For $s \le T$ both sets are
+$\{\sem{f}_w(s)\}$. For $T < s \le T'$,
+$\Allow^{T'}_f(s) = \{\sem{f}_w(s)\}$, and by consistency
+$m_f \le \sem{f}_w(s) \le M_f$ and $|\sem{f}_w(s) - \sem{f}_w(T)| \le
+L_f(s - T)$, so $\sem{f}_w(s) \in \Allow^T_f(s)$. For $s > T'$, let
+$v \in \Allow^{T'}_f(s)$. Then $m_f \le v \le M_f$, and
+\[
+|v - \sem{f}_w(T)| \le |v - \sem{f}_w(T')| + |\sem{f}_w(T') - \sem{f}_w(T)|
+\le L_f(s - T') + L_f(T' - T) = L_f(s - T),
+\]
+using consistency for the second term. (For $L_f = \infty$ only the
+value bounds matter.) So $v \in \Allow^T_f(s)$.
+
+\emph{(ii) Each clause is monotone.} At an atom, the values at $T'$ are
+obtained by letting each read range over a subset of its range at $T$.
+By Lemma~\ref{lem:atom}, the minimum over the smaller product is at least
+the minimum over the larger, and the maximum is at most. Both sets are
+non-empty, since consistency gives $m_f \le \sem{f}_w(T') \le M_f$. So
+$\lohat_T \le \lohat_{T'}$ and $\uphat_{T'} \le \uphat_T$ at atoms.
+Lemma~\ref{lem:recmono} applied with $(\lohat^1, \uphat^1) =
+(\lohat_T, \uphat_T)$ and $(\lohat^2, \uphat^2) = (\lohat_{T'},
+\uphat_{T'})$ extends this to every subformula.
+\end{proof}
+
+\begin{theorem}[Width bound]
+\label{thm:width}
+Let $K$ be the largest number of read occurrences in an atom of
+$\varphi$, and let $\omega_T(\xi) = \max_f(\eup_f(\xi) - \elo_f(\xi))$ be
+the envelope width. Then for every admissible $\nu$ with $\nu(t) = t$
+and every subformula $\psi$,
+\[
+\uphat_T(\nu, \psi) - \lohat_T(\nu, \psi) \le K \sup_{\xi \in [t - \Hm, t + \Hp]}\omega_T(\xi).
+\]
+For the Lipschitz class, $\omega_T = 0$ on $[0, T]$, and so
+\[
+\uphat_T(\nu, \psi) - \lohat_T(\nu, \psi) \le K \sup_{\xi \in [T, t + \Hp]}\omega_T(\xi)
+\le K \min\Big\{\max_f (M_f - m_f),\ 2\max_f L_f\,(t + \Hp - T)\Big\}.
+\]
+In particular, $\lo_T(t) - \lohat_T(t)$ and $\uphat_T(t) - \up_T(t)$ are
+at most $2K\max_f L_f\,(t + \Hp - T)$. If every $L_f$ is finite, the
+approximate interval therefore shrinks at least linearly to a point as
+$T$ approaches $t + \Hp$. If some $L_f = \infty$, the bound stays at
+$K\max_f(M_f - m_f)$ until $T = t + \Hp$.
+\end{theorem}
+\begin{proof}
+At an atom, Lemma~\ref{lem:atom} gives $\uphat - \lohat = \sum_k
+(\eup_{f_k} - \elo_{f_k})(\xi_k)$. Each term is at most
+$\omega_T(\xi_k)$, and by property~(H) of Lemma~\ref{lem:locality}
+every read time lies in $[t - \Hm, t + \Hp]$. For the Lipschitz class
+the terms with $\xi_k \le T$ vanish. The
+recursion does not increase the largest width. Negation preserves it.
+If $\uphat_i - \lohat_i \le c$ for $i = 1, 2$, then
+$\max(\uphat_1, \uphat_2) \le \max(\lohat_1 + c, \lohat_2 + c)$, and the
+same argument applies to $\sup_a$. (If $J = \emptyset$, both ends are
+$-\infty$, and we read the width as $0$.) For $\xi > T$,
+$\eup_f(\xi) - \elo_f(\xi) \le \min\{M_f - m_f, 2L_f(\xi - T)\}$ by the
+formulas for the edges. The last claim follows from
+Theorem~\ref{thm:approx-sound}.
+\end{proof}
+
+The bound is crude but explicit. The next example shows that the gap can
+be of the same order as the bound for properties that motivate SFO.
+
+\begin{example}[Stabilization]
+\label{ex:stab}
+$\varphi = \exists r \in [m, M].\ \forall \mathsf{d} \in [0, h].\
+|x(t + \mathsf{d}) - r| < \varepsilon$ at $t = T$, with
+$\sem{x}_w(T) = x_0$ and $[x_0 - Lh, x_0 + Lh] \subseteq [m, M]$. Every
+$L$-Lipschitz continuation has oscillation at most $Lh$ on
+$[T, T + h]$, and the continuation rising at slope $L$ attains it.
+Choosing $r$ at mid-range gives $\lo_T(T) = \varepsilon - Lh/2$ and
+$\up_T(T) = \varepsilon$. The envelope semantics gives
+$\lohat_T(T) = \sup_r (\varepsilon - Lh - |r - x_0|) = \varepsilon - Lh$
+and $\uphat_T(T) = \varepsilon$. So an early verdict ``satisfied'' needs
+$\varepsilon > Lh$ instead of $\varepsilon > Lh/2$. Each atom reads one
+point once, so the whole gap comes from source (i), at the existential
+value quantifier of even parity. Removing it would require choosing $r$
+\emph{after} the continuation, that is, exchanging the infimum over
+completions with $\sup_r$. Here the exact value has a closed form, but
+no compositional rule produces it. By analogy, a choice that must be
+made jointly across branches is also what the reduction of
+Theorem~\ref{thm:hard} exploits, though with quantifier-free
+disjunctions.
+\end{example}
+
+\subsection{Precision}
+
+\begin{lemma}[Exchange]
+\label{lem:exchange}
+\begin{align*}
+\inf_{w'}\min(g_1,g_2) &= \min(\inf_{w'} g_1,\inf_{w'} g_2), &
+\inf_{w'}\inf_a g &= \inf_a \inf_{w'} g,\\
+\inf_{w'}\max(g_1,g_2) &\ge \max(\inf_{w'} g_1,\inf_{w'} g_2), &
+\inf_{w'}\sup_a g &\ge \sup_a \inf_{w'} g,
+\end{align*}
+and dually for $\sup_{w'}$.
+\end{lemma}
+\begin{proof}
+Let $\mathcal{W}$ and $A$ be arbitrary sets, and let
+$g_1, g_2 : \mathcal{W} \to \Rext$ and $g : \mathcal{W} \times A \to \Rext$,
+with $\inf \emptyset = +\infty$ and $\sup \emptyset = -\infty$.
+
+\emph{$\min$, equality.} For every $w'$,
+$\min(g_1, g_2)(w') \ge \min(\inf g_1, \inf g_2)$, so
+$\inf_{w'} \min(g_1, g_2) \ge \min(\inf g_1, \inf g_2)$. Conversely,
+$\min(g_1, g_2) \le g_i$ pointwise, so $\inf_{w'}\min(g_1, g_2) \le
+\inf g_i$ for $i = 1, 2$, and hence it is at most their minimum.
+
+\emph{$\inf_a$, equality.} A number $c$ is a lower bound of
+$\{\inf_a g(w', a) : w' \in \mathcal{W}\}$ if and only if $c \le g(w', a)$
+for all $(w', a)$, and the same holds for
+$\{\inf_{w'} g(w', a) : a \in A\}$. So both iterated infima equal
+$\inf_{\mathcal{W} \times A} g$.
+
+\emph{$\max$, inequality.} For every $w'$ and each $i$,
+$\max(g_1, g_2)(w') \ge g_i(w') \ge \inf g_i$. So
+$\max(g_1,g_2)(w') \ge \max(\inf g_1, \inf g_2)$, and we take the
+infimum over $w'$.
+
+\emph{$\sup_a$, inequality.} For all $w'$ and $a$,
+$\sup_{a'} g(w', a') \ge g(w', a) \ge \inf_{w''} g(w'', a)$. Taking the
+supremum over $a$ on the right gives
+$\sup_{a'} g(w', a') \ge \sup_a \inf_{w''} g(w'', a)$ for every $w'$, and
+we take the infimum over $w'$.
+
+\emph{Duals.} Apply the four statements to $-g_1, -g_2, -g$ and use
+$\sup = -\inf(-\,\cdot)$ and $\max(-x,-y) = -\min(x,y)$. This gives
+$\sup_{w'}\max(g_1,g_2) = \max(\sup g_1, \sup g_2)$,
+$\sup_{w'}\sup_a g = \sup_a\sup_{w'} g$,
+$\sup_{w'}\min(g_1,g_2) \le \min(\sup g_1, \sup g_2)$, and
+$\sup_{w'}\inf_a g \le \inf_a \sup_{w'} g$.
+
+\emph{Strictness.} The inequalities can be strict. Take
+$\mathcal{W} = \{w_1, w_2\}$, $g_1(w_1) = 0$, $g_1(w_2) = 1$ and
+$g_2 = 1 - g_1$. Then $\inf_{w'}\max(g_1, g_2) = 1 > 0 =
+\max(\inf g_1, \inf g_2)$. The same example with $A = \{1,2\}$ and
+$g(\cdot, i) = g_i$ shows strictness for $\sup_a$.
+\end{proof}
+
+\begin{definition}[Parity and polarity]
+\label{def:polarity}
+Expand derived connectives into $\neg$, $\lor$, $\exists$. An occurrence
+of a subformula has \emph{even} (\emph{odd}) parity if it lies under an
+even (odd) number of negations. A read occurrence with sign $\sigma$ in
+its atom (Lemma~\ref{lem:atom}) is \emph{positive} if $\sigma = +1$ and
+its atom has even parity, or $\sigma = -1$ and its atom has odd parity;
+otherwise it is \emph{negative}. $\varphi$ is \emph{single-polarity} if,
+for each $f \in F$, all read occurrences of $f$ have the same polarity.
+\end{definition}
+
+\begin{definition}[Atom-wise semantics]
+\label{def:atomwise}
+For a set $\mathcal{W}$ of completions, let
+$(\lohat^{\mathcal{W}}, \uphat^{\mathcal{W}})$ be computed by the clauses
+of Definition~\ref{def:interval} for $\neg$, $\lor$, $\exists$, with the
+atom clause
+$(\inf_{w' \in \mathcal{W}}\rob(w', \nu, \alpha),\
+\sup_{w' \in \mathcal{W}}\rob(w', \nu, \alpha))$.
+\end{definition}
+
+The atom-wise semantics chooses one completion per atom and valuation.
+For $\mathcal{W} = \Ecl_T$, read occurrences of the \emph{same} point
+$(f, s)$ in one atom must agree. For $\mathcal{W} = \Lip_T$, the values
+read at different points must in addition fit a single Lipschitz
+function. The following theorem states the three sources of imprecision
+precisely.
+
+\begin{theorem}[Sources of imprecision]
+\label{prop:sources}
+Let $\Comp_T = \Lip_T(m, M, L)$. For every subformula $\psi$ and
+admissible $\nu$,
+\[
+\lohat \overset{\text{(ii)}}{\le} \lohat^{\Ecl_T}
+\overset{\text{(iii)}}{\le} \lohat^{\Lip_T}
+\overset{\text{(i)}}{\le} \lo_T
+\le \up_T
+\overset{\text{(i)}}{\le} \uphat^{\Lip_T}
+\overset{\text{(iii)}}{\le} \uphat^{\Ecl_T}
+\overset{\text{(ii)}}{\le} \uphat,
+\]
+all evaluated at $(\nu, \psi)$. Moreover:
+\begin{enumerate}[label=(\roman*)]
+  \item[(ii)] \emph{(repeated reads)} both steps marked (ii) are
+        equalities if no atom, under any admissible valuation, reads one
+        unknown point $(f, s)$ with both signs;
+  \item[(iii)] \emph{(pointwise envelope)} both steps marked (iii) are
+        equalities if in every atom, under every admissible valuation,
+        for each $f$ the aggregated coefficients of the unknown points
+        $(f, s)$ read (the sum of the signs of the occurrences reading
+        that point) are all $\ge 0$ or all $\le 0$;
+  \item[(i)] \emph{(order of choices)} at $\psi = \varphi$, the step
+        $\lohat^{\Lip_T} \le \lo_T$ is an equality if no $\lor$ or
+        $\exists$ occurs with even parity, and
+        $\up_T \le \uphat^{\Lip_T}$ is an equality if no $\lor$ or
+        $\exists$ occurs with odd parity.
+\end{enumerate}
+Each of the six inequalities can be strict: see
+Examples~\ref{ex:order} and~\ref{ex:reads}, and their negations, which
+swap the two ends.
+\end{theorem}
+\begin{proof}
+\emph{Steps (ii).} Fix an atom $\alpha$ and $\nu$ and use the linear form
+of Lemma~\ref{lem:atom}. For $w' \in \Ecl_T$, the values
+$\sem{f_k}_{w'}(\xi_k)$ are one independent choice, so
+$\lohat(\nu,\alpha) \le \inf_{\Ecl_T}\rob(\cdot, \nu, \alpha)$, and dually.
+Lemma~\ref{lem:recmono} extends the inequalities to all subformulas. For
+equality, suppose no unknown point is read with both signs in $\alpha$.
+Then the minimizing choice of Lemma~\ref{lem:atom} assigns the same value
+to all occurrences of one point: the lower edge if their common sign is
+$+1$, the upper edge if it is $-1$. Points at times $\le T$ have one
+allowed value anyway. A completion in $\Ecl_T$ that takes these values at
+the finitely many points read realizes the minimum. So the atom clauses
+agree (dually for the maximum), and by Lemma~\ref{lem:recmono} so do the
+semantics.
+
+\emph{Steps (iii).} $\Lip_T \subseteq \Ecl_T$ by
+Lemma~\ref{lem:containment}. An infimum over a subset is larger and a
+supremum smaller, so the inequalities hold at atoms, and
+Lemma~\ref{lem:recmono} extends them. For equality, group the occurrences
+of $\alpha$ by point: the value is $c + \sum_p a_p y_p$ with aggregated
+coefficients $a_p$ and $y_p$ the value at the point $p$. Over $\Ecl_T$ the
+values $y_p$ at distinct points are independent, so the infimum puts
+$y_p$ at the lower edge if $a_p > 0$ and at the upper edge if $a_p < 0$.
+Under the hypothesis, for each $f$ one edge serves every unknown point of
+$f$. The edge completion of Lemma~\ref{lem:edges} with that edge for each
+$f$ lies in $\Lip_T$ and attains the infimum. The supremum is dual.
+
+\emph{Steps (i).} We show by induction on $\psi$ that
+$\lohat^{\Lip_T}(\nu,\psi) \le \lo_T(\nu,\psi)$ and
+$\up_T(\nu,\psi) \le \uphat^{\Lip_T}(\nu,\psi)$, where the right-hand
+sides take the infimum and supremum over $\Lip_T$ of
+$\rob(\cdot, \nu, \psi)$. At atoms these are equalities by definition.
+For $\neg$, $\inf_{w'}(-g) = -\sup_{w'} g$, so the two claims swap
+exactly. For $\lor$, the clause for $\lohat$ is
+$\max(\lohat_1, \lohat_2) \le \max(\inf g_1, \inf g_2) \le \inf\max(g_1,
+g_2)$, by induction and Lemma~\ref{lem:exchange}. The clause for $\uphat$
+is $\max(\uphat_1, \uphat_2) \ge \max(\sup g_1, \sup g_2) =
+\sup\max(g_1,g_2)$, with equality in the last step by the dual of
+Lemma~\ref{lem:exchange}. The case $\exists$ is the same with
+$\sup_a$ in place of $\max$.
+
+For the equality claims, strengthen the induction: if no $\lor$ or
+$\exists$ occurs with even parity, then for every subformula occurrence
+$\psi$ of even parity $\lohat^{\Lip_T}(\nu,\psi) = \lo_T(\nu,\psi)$, and for
+every occurrence of odd parity $\uphat^{\Lip_T}(\nu,\psi) = \up_T(\nu,\psi)$.
+Atoms are equalities. A negation changes parity and swaps the two
+claims, exactly. A $\lor$ or $\exists$ can only have odd parity. There
+the claim concerns $\uphat$, and the dual of Lemma~\ref{lem:exchange}
+gives $\sup_{w'}\max = \max\sup_{w'}$ and $\sup_{w'}\sup_a =
+\sup_a\sup_{w'}$, so equality propagates from the children, which also
+have odd parity. The root $\varphi$ has even parity. The claim for
+$\uphat$ is dual.
+
+The middle inequality $\lo_T \le \up_T$ holds because $\Lip_T \neq
+\emptyset$.
+\end{proof}
+
+\begin{example}[Order of choices]
+\label{ex:order}
+$\varphi = (0 < x(t+1)) \lor (x(t+1) < 0)$ at $t = T$, with
+$\sem{x}_w(T) = 0$, $L = 1$ and value bounds $[-10, 10]$. Then
+$\rob = \max(x(T+1), -x(T+1)) = |x(T+1)|$ and $x(T+1) \in [-1, 1]$, so
+$[\lo, \up] = [0, 1]$. Each atom reads one point once, so sources (ii)
+and (iii) are absent and $\lohat = \lohat^{\Lip_T}$. The $\lor$ has even
+parity and the computed value is
+$\lohat = \max(-1, -1) = -1 < 0 = \lo$, while $\uphat = 1 = \up$.
+\end{example}
+
+\begin{example}[Repeated reads and the pointwise envelope]
+\label{ex:reads}
+$\varphi = \forall \mathsf{d} \in [0,1].\ x(t+1+\mathsf{d}) \le x(t+1) + 0.5$
+at $t = T$, with $\sem{x}_w(T) = 5$, $L = 1$ and value bounds $[0, 10]$.
+For $\mathsf{d} = d$ the atom has value $0.5 + x(T+1) - x(T+1+d)$, with
+$x(T+1) \in [4, 6]$ and $x(T+1+d) \in [4 - d, 6 + d]$.
+\emph{Exact:} at $d = 0$ the value is $0.5$ for every completion, and the
+completion rising with slope $1$ gives $\inf_d = -0.5$. So
+$[\lo, \up] = [-0.5, 0.5]$.
+\emph{Envelope semantics:} the atom ranges over $[-1.5 - d, 2.5 + d]$, so
+$[\lohat, \uphat] = [-2.5, 2.5]$.
+\emph{Removing (ii):} at $d = 0$ the two reads of $x(T+1)$ now agree and
+the atom equals $0.5$, while for $d > 0$ nothing changes. Hence
+$[\lohat^{\Ecl_T}, \uphat^{\Ecl_T}] = [-2.5, 0.5]$, and step (ii) is
+strict for the upper end.
+\emph{Removing (iii):} over $\Lip_T$ the atom at $d$ ranges over
+$[0.5 - d, 0.5 + d]$, so $[\lohat^{\Lip_T}, \uphat^{\Lip_T}] =
+[-0.5, 0.5]$, and step (iii) is strict for the lower end.
+\end{example}
+
+
+\subsection{A coupled refinement}
+\label{sec:coupled}
+
+Sources (ii) and (iii) are local to atoms. They can be removed at
+moderate cost by choosing the values read in one atom \emph{jointly},
+subject to the Lipschitz constraints between them. Each such constraint
+is linear once the read times are fixed.
+
+\begin{definition}[Coupled interval semantics]
+\label{def:coupled}
+Let $(\lohat^{\mathrm{c}}, \uphat^{\mathrm{c}})$ be computed by the
+clauses of Definition~\ref{def:interval} for $\neg$, $\lor$ and
+$\exists$, with the following atom clause. For an atom $\alpha$ and a
+valuation $\nu$, written as in Lemma~\ref{lem:atom}, the atom clause is
+the minimum and the maximum of $c + \sum_k \sigma_k y_k$ over the set
+$Y_\nu(\alpha)$ of vectors $y$ such that
+$y_k \in \Allow^T_{f_k}(\xi_k)$ for all $k$, and
+$|y_k - y_j| \le L_f|\xi_k - \xi_j|$ whenever $f_k = f_j = f$ and
+$\xi_k, \xi_j > T$.
+\end{definition}
+
+\begin{theorem}[The coupled refinement removes sources (ii) and (iii)]
+\label{thm:coupled}
+$(\lohat^{\mathrm{c}}, \uphat^{\mathrm{c}}) =
+(\lohat^{\Lip_T}, \uphat^{\Lip_T})$ (Definition~\ref{def:atomwise}).
+Hence
+\[
+\lohat \le \lohat^{\mathrm{c}} \le \lo_T \le \up_T \le \uphat^{\mathrm{c}} \le \uphat,
+\]
+with $\lohat^{\mathrm{c}}_T(t) = \lo_T(t)$ when no $\lor$ or $\exists$
+occurs with even parity, and dually.
+\end{theorem}
+\begin{proof}
+By Lemma~\ref{lem:extension}, applied to each signal, $Y_\nu(\alpha)$ is
+exactly the set of vectors of values that completions in $\Lip_T$ take
+at the read points. Two occurrences of the same point are forced to be
+equal by the constraint with $|\xi_k - \xi_j| = 0$. Reads at times
+$\le T$ have the single allowed value $\sem{f}_w(\xi_k)$. Reads after
+$T$ are coupled to $\sem{f}_w(T)$ by the envelope, which is the
+Lipschitz constraint with the point $T$. So the coupled atom clause is
+$(\inf_{\Lip_T}, \sup_{\Lip_T})$ of the atom, which is the atom clause
+of $\lohat^{\Lip_T}$. The two semantics share the other clauses. The
+chain and the equality condition are Theorem~\ref{prop:sources}.
+\end{proof}
+
+In Example~\ref{ex:reads}, the coupled refinement is exact:
+$[\lohat^{\mathrm{c}}, \uphat^{\mathrm{c}}] = [-0.5, 0.5]$. In
+Example~\ref{ex:stab} it changes nothing, since the remaining gap is from
+source (i).
+
+\paragraph{Polyhedral computation.}
+In the atom case of Algorithm~\ref{alg:interval}, introduce one variable
+$y_k$ per read occurrence, with the relational piece
+$P_{f_k}[t_f \mapsto \tau_k, v_f \mapsto y_k]$. For every pair of
+occurrences of the same signal, add the disjunction
+$(\tau_k \le T) \lor (\tau_j \le T) \lor
+(\pm(y_k - y_j) \le L_f(\tau_k - \tau_j) \land \tau_k \ge \tau_j) \lor
+(\pm(y_k - y_j) \le L_f(\tau_j - \tau_k) \land \tau_j \ge \tau_k)$ as a
+union of polyhedra. Here $\pm$ abbreviates the two inequalities. Set
+$v = c + \sum_k\sigma_k y_k$, and eliminate $y_1, \dots, y_K$ one at a
+time with \alg{EliminateBySup} and \alg{EliminateByInf}. This is correct
+by Proposition~\ref{prop:coupledalg} below.
+
+\begin{proposition}[Correctness and cost of the coupled atom clause]
+\label{prop:coupledalg}
+For an atom with $K$ reads, the procedure above returns a pair encoding
+of $(\lohat^{\mathrm{c}}(\cdot, \alpha), \uphat^{\mathrm{c}}(\cdot,
+\alpha))$ on $P_d$. It produces at most
+$4^{K(K-1)/2}\prod_k |P_{f_k}|$ polyhedra before elimination, where
+$|P_f|$ is the number of relational pieces of $f$.
+\end{proposition}
+\begin{proof}
+Fix $z \in P_d$, and let $\xi_k = \sem{\tau_k}_z$. A point $(z, y)$
+lies in the constructed union if and only if:
+\begin{itemize}
+  \item each $(\xi_k, y_k)$ lies in the relational representation, that
+        is, $y_k \in \Allow^T_{f_k}(\xi_k)$;
+  \item for each same-signal pair, one disjunct holds.
+\end{itemize}
+If both times exceed $T$, the third or fourth disjunct is selected by
+the order of $\xi_k$ and $\xi_j$, and it states
+$|y_k - y_j| \le L_f|\xi_k - \xi_j|$. Otherwise a disjunct about
+$\le T$ holds and imposes nothing, as Definition~\ref{def:coupled}
+requires. So the slice at $z$ is $Y_z(\alpha)$. It is non-empty,
+because the edge completion with lower edges gives a point. Adding
+$v = c + \sum_k \sigma_k y_k$ gives an encoding functional in $v$. By
+(C2) and Lemma~\ref{lem:iterated}, eliminating $y_1, \dots, y_K$ in
+turn with \alg{EliminateBySup} encodes $\sup_{y \in Y_z(\alpha)}(c +
+\sum_k\sigma_k y_k) = \uphat^{\mathrm{c}}(z, \alpha)$. By
+Lemma~\ref{lem:elinf} the same holds for the infimum. Fact (P1) in the
+proof of Theorem~\ref{thm:interval-alg} pairs the two encodings. The
+count: each read chooses one relational piece, and each of the
+$K(K-1)/2$ pairs one of four disjuncts. (Pairs of different signals
+add nothing.)
+\end{proof}
+
+The cost is exponential in $K^2$. In B1--B3 of
+Sect.~\ref{sec:experiments}, $K \le 2$. In the swarm benchmark (B4),
+a distance atom $x_i - x_j$ reads two signals once each, so no pair is
+coupled. In general, the coupled clause can be applied selectively, to
+atoms with few reads of the same signal, and the plain clause used
+elsewhere. Soundness holds for any mixture, by
+Lemma~\ref{lem:recmono}.
+
+\subsection{Exact fragments}
+
+\begin{theorem}[Single-polarity exactness]
+\label{thm:polarity}
+Let $\varphi$ be single-polarity, and let $\Comp_T = \Lip_T(m,M,L)$
+(including $L_f = \infty$). Let $g^-$ be the edge completion in which each
+signal with positive reads follows $\elo_f$ and each signal with negative
+reads follows $\eup_f$ (unread signals follow $\elo_f$), and let $g^+$
+swap the two edges. Then for every $t$,
+$\lohat_T(t) = \lo_T(t) = \rob(g^-, t, \varphi)$ and
+$\uphat_T(t) = \up_T(t) = \rob(g^+, t, \varphi)$. In particular, the
+infimum and the supremum are attained.
+\end{theorem}
+\begin{proof}
+We prove by induction on subformula occurrences $\psi$ that, for every
+admissible $\nu$,
+\[
+(\lohat, \uphat)(\nu,\psi) =
+\begin{cases}
+(\rob(g^-,\nu,\psi),\ \rob(g^+,\nu,\psi)) & \text{if $\psi$ has even parity},\\
+(\rob(g^+,\nu,\psi),\ \rob(g^-,\nu,\psi)) & \text{if $\psi$ has odd parity}.
+\end{cases}
+\]
+\emph{Atoms.} Let $\alpha$ have even parity. A positive occurrence then
+has $\sigma_k = +1$, and its signal follows $\elo$ in $g^-$. A negative
+occurrence has $\sigma_k = -1$, and its signal follows $\eup$ in $g^-$.
+By Lemma~\ref{lem:atom}, $\lohat(\nu,\alpha)$ is obtained by evaluating
+the linear form at exactly these values, that is,
+$\lohat(\nu,\alpha) = \rob(g^-,\nu,\alpha)$. Reads at times $\le T$ are
+covered as well, since there $\elo = \eup = \sem{f}_w$, which is also
+the value of $g^-$. Likewise $\uphat(\nu,\alpha) = \rob(g^+,\nu,\alpha)$.
+If $\alpha$ has odd parity, positive occurrences have $\sigma_k = -1$, and
+the roles of $g^-$ and $g^+$ swap. The hypothesis is used here: every
+occurrence of $f$ asks for the same edge, so one trace serves all
+occurrences.
+\emph{Negation.} $\psi = \neg\psi'$ and $\psi'$ have opposite parities.
+If $\psi$ is even, $\lohat(\nu,\psi) = -\uphat(\nu,\psi') =
+-\rob(g^-,\nu,\psi') = \rob(g^-,\nu,\psi)$, and similarly in the other
+three cases.
+\emph{Disjunction and $\exists$.} The children have the parity of
+$\psi$, and the clauses of Definition~\ref{def:interval} apply $\max$
+and $\sup_a$ componentwise, as Definition~\ref{def:rob} does for one
+fixed trace. For instance,
+$\lohat(\nu,\exists x \in J.\,\psi') = \sup_a \rob(g^-,\nu[x\leftarrow a],\psi')
+= \rob(g^-,\nu,\exists x \in J.\,\psi')$ when $\psi$ is even.
+
+At the root, $\lohat_T(t) = \rob(g^-, t, \varphi)$. By
+Lemma~\ref{lem:edges}, $g^- \in \Lip_T$, so
+$\lo_T(t) \le \rob(g^-, t, \varphi) = \lohat_T(t) \le \lo_T(t)$, the last
+step by Theorem~\ref{thm:approx-sound}. The upper end is dual. For
+$L_f = \infty$, $g^-$ jumps from $\sem{f}_w(T)$ to $m_f$ or $M_f$ just
+after $T$. This is allowed: $\Lip_T(m, M, \infty)$ fixes $g_f(T)$ and
+imposes no continuity.
+\end{proof}
+
+\begin{remark}
+The proof uses the hypothesis only for \emph{unknown} reads, that is,
+reads at times $> T$. The theorem therefore holds when, for each $f$, all
+occurrences of $f$ that read after $T$ under some admissible valuation
+have the same polarity. Occurrences that only read observed times, such
+as the antecedent $\mathit{alt}(t) < 500$ below, are unconstrained. The
+monotonicity of $\rob$ in each read, which the earlier sketch used, is
+not needed.
+\end{remark}
+
+\begin{corollary}[Two-trace evaluation]
+\label{cor:twotrace}
+For single-polarity $\varphi$, $\lo_T(t) = \rob(g^-, t, \varphi)$ and
+$\up_T(t) = \rob(g^+, t, \varphi)$, and both can be computed by
+\alg{FormulaRobust} of~\cite{chalupa2026} on
+$\Past_{\Hp}(\varphi)$ at time $t + \Hp$, on the completed traces $g^-$ and
+$g^+$.
+\end{corollary}
+\begin{proof}
+The first part is Theorem~\ref{thm:polarity}. Two choices are made
+here. First, $g^\pm$ is a complete polyhedral trace, so
+\alg{FormulaRobust} could evaluate $\varphi$ at $t$ itself. We evaluate
+$\Past_{\Hp}(\varphi)$ at $t + \Hp$ only because the correctness lemma
+(C3) of~\cite{chalupa2026} is stated for past-time formulas. Second, we
+call \alg{FormulaRobust} as a procedure rather than through the
+segment-aligned monitor loop of~\cite[Alg.~1]{chalupa2026}, as
+explained at the end of this proof. By Lemma~\ref{lem:qpast},
+$\rob(g^\pm, t, \varphi) = \rob(g^\pm, t + \Hp, \Past_{\Hp}(\varphi))$. Each $g^\pm_f$ is given by finitely many convex
+polyhedra over $(t_f, v_f)$: the observed pieces, the point
+$\{t_f = T,\ v_f = \sem{f}_w(T)\}$, a sloped piece
+$\{T < t_f \le T + \delta_f,\ v_f = \sem{f}_w(T) \mp L_f(t_f - T)\}$ with
+$\delta_f = (\sem{f}_w(T) - m_f)/L_f$ (or $(M_f - \sem{f}_w(T))/L_f$),
+and a constant piece $\{t_f > T + \delta_f,\ v_f = m_f\}$ (or $M_f$);
+for $L_f = \infty$ the sloped piece is absent, and for $L_f = 0$ the
+constant piece starts at $T$. Their union is the graph
+of $g^\pm_f$, which is all that (C3) uses. So \alg{FormulaRobust}
+computes the robustness. The breakpoint $T + \delta_f$ need not lie on the
+sampling grid. This does not matter for \alg{FormulaRobust}, but it does
+for the segment-aligned loop, which assumes breakpoints on the grid.
+\end{proof}
+
+\begin{remark}
+The altitude-recovery property P3 of~\cite{chalupa2026},
+\[
+\mathit{alt}(t) < 500 \to \exists t_r \in [0, 10].\ \forall t_h \in
+[0, 10].\ \mathit{alt}(t + t_r + t_h) \ge 700,
+\]
+is single-polarity. The antecedent atom $\mathit{alt}(t) < 500$ has sign
+$-1$ and odd parity (the implication contributes one negation). The
+consequent atom $\mathit{alt} < 700$ has sign $-1$ and odd parity: one
+negation from ${\ge}$, two from $\forall = \neg\exists\neg$. Both
+occurrences are positive. The other benchmark properties
+of~\cite[Sect.~6.1]{chalupa2026} are not single-polarity:
+$|v| < v_{\max}$, $|\dot v| \le a_{\max}$ and the altitude and airspeed
+envelopes read each signal with both polarities. However, they read only
+at times $\le t$, that is, they have $\Hp = 0$ (the finite-difference
+property reads $t - 0.1$, which gives $\Hm = 0.1$). For them, by
+Lemma~\ref{thm:observed}, $\lohat = \uphat = \rob$ already at $T = t$,
+and pastification has no delay to remove.
+Only altitude recovery therefore exercises prediction, which is why
+Sect.~\ref{sec:experiments} adds benchmarks with $\Hp > 0$.
+\todo{Verify against the formulas in~\cite[Sect.~6.1]{chalupa2026}: some
+are given there only in prose.}
+\end{remark}
+
+\paragraph{Tightness beyond polarity.}
+For $\Ecl_T$, which coincides with the bounds-only class when
+$L = \infty$, sources (ii) and (iii) can be controlled syntactically,
+and source (i) disappears when the branches of each loose connective
+read disjoint unknown points. This is the analogue of the single-use
+exactness of interval arithmetic~\cite{moore1966}. For an admissible
+$\nu$ and a subformula $\psi$, let $\Rd(\nu, \psi)$ be the set of points
+$(f, \sem{\tau}_{\nu'})$ with $\sem{\tau}_{\nu'} > T$, where $f(\tau)$ is
+a read occurrence in $\psi$ and $\nu'$ extends $\nu$ admissibly to the
+variables bound in $\psi$ above that occurrence.
+
+\begin{lemma}[Fine locality]
+\label{lem:finelocal}
+If $w_1, w_2 \in \Ecl_T$ agree on $\Rd(\nu, \psi)$, then
+$\rob(w_1, \nu, \psi) = \rob(w_2, \nu, \psi)$.
+\end{lemma}
+\begin{proof}
+This is the proof of Lemma~\ref{lem:locality}, with the window $W$
+replaced by the set of points actually read. Every read in $\psi$, under
+every admissible extension of $\nu$, is either at a time $\le T$, where
+$w_1 = w_2 = w$, or at a point of $\Rd(\nu, \psi)$. So the two
+inductions (terms, then formulas) go through unchanged.
+\end{proof}
+
+\begin{theorem}[Tightness for the envelope class]
+\label{conj:tight}
+Suppose that
+\begin{enumerate}[label=(\alph*)]
+  \item no atom, under any admissible valuation, reads one unknown point
+        with both signs; and
+  \item for every occurrence of $\psi_1 \lor \psi_2$ of even parity and
+        every admissible $\nu$,
+        $\Rd(\nu,\psi_1) \cap \Rd(\nu,\psi_2) = \emptyset$; and for every
+        occurrence of $\exists x \in J.\,\psi'$ of even parity, every
+        admissible $\nu$, and all $a \ne a'$ in $J$,
+        $\Rd(\nu[x\leftarrow a],\psi') \cap \Rd(\nu[x\leftarrow a'],\psi')
+        = \emptyset$.
+\end{enumerate}
+Then $\lohat_T(t) = \inf_{w' \in \Ecl_T}\rob(w', t, \varphi)$. Dually,
+(a) together with (b) for odd parity gives
+$\uphat_T(t) = \sup_{w' \in \Ecl_T}\rob(w', t, \varphi)$. In particular,
+under these conditions the approximation is exact for the bounds-only
+class.
+\end{theorem}
+\begin{proof}
+Values are bounded, since the value bounds and the quantifier ranges are
+bounded, so $\lohat$ and $\uphat$ are finite or equal to $-\infty$ (when
+some $J$ is empty). By Theorem~\ref{thm:approx-sound} it suffices to find,
+for every $\varepsilon > 0$, a $w \in \Ecl_T$ with
+$\rob(w, t, \varphi) \le \lohat_T(t) + \varepsilon$. We prove by induction
+on subformula occurrences $\psi$, for every admissible $\nu$ and every
+$\varepsilon > 0$:
+\begin{itemize}
+  \item[(E)] if $\psi$ has even parity, some $w \in \Ecl_T$ has
+        $\rob(w,\nu,\psi) \le \lohat(\nu,\psi) + \varepsilon$;
+  \item[(O)] if $\psi$ has odd parity, some $w \in \Ecl_T$ has
+        $\rob(w,\nu,\psi) \ge \uphat(\nu,\psi) - \varepsilon$.
+\end{itemize}
+(When the bound is $-\infty$, every $w$ satisfies (E), because then
+$\rob = -\infty$ as well. In case (O), every $w$ satisfies the claim
+trivially.)
+\emph{Atoms.} By (a), the optimal choice of Lemma~\ref{lem:atom} gives
+equal values to the occurrences of each point. Some $w \in \Ecl_T$
+takes these values, and so attains $\lohat$ (or $\uphat$) exactly.
+\emph{Negation.} A witness for (O) for $\psi'$ is a witness for (E) for
+$\neg\psi'$, and conversely, since $\rob(w,\nu,\neg\psi') =
+-\rob(w,\nu,\psi')$ and $\lohat(\neg\psi') = -\uphat(\psi')$.
+\emph{$\lor$ and $\exists$ of odd parity.} Choose a branch whose
+$\uphat$ is within $\varepsilon/2$ of the maximum or supremum, and take
+an $\varepsilon/2$-witness for that branch. Robustness of the
+disjunction or existential is at least that of the branch.
+\emph{$\lor$ and $\exists$ of even parity.} Take $\varepsilon$-witnesses
+$w_i$ for the branches (for $\exists$, one $w_a$ for each $a \in J$).
+Define $w$ to equal $w_i$ on $\Rd(\nu_i, \psi_i)$, where $\nu_i$ is the
+branch's valuation, and the lower edge elsewhere. By (b) these sets are
+pairwise disjoint, so $w$ is well defined. It lies in $\Ecl_T$ because
+$\Ecl_T$ constrains each point separately. By Lemma~\ref{lem:finelocal},
+$\rob(w, \nu_i, \psi_i) = \rob(w_i, \nu_i, \psi_i) \le \lohat(\nu_i,
+\psi_i) + \varepsilon$ for each branch. Taking $\max$ or $\sup$ over the
+branches gives $\rob(w, \nu, \psi) \le \lohat(\nu, \psi) + \varepsilon$.
+The root has even parity, which proves the first claim. The dual claim
+is symmetric. The last sentence follows from $\Ecl_T = \Lip_T(m, M,
+\infty)$ when $L = \infty$.
+\end{proof}
+
+\begin{remark}
+Condition (b) excludes the running example, because the windows of
+different $c \in [0, 2]$ overlap; Theorem~\ref{thm:polarity} covers that
+example instead. Condition (b) also excludes Example~\ref{ex:stab}, where
+every $r$ reads the whole window. That example is mixed-polarity, so
+neither theorem covers it. Condition (b) holds, for instance, for
+$\exists \mathsf{c} \in I.\ \alpha(x(t + \mathsf{c}))$ with $\alpha$ an atom. That is,
+STL's $\mathbf{F}_I$ applied to a predicate, and disjunctions of such
+formulas over disjoint windows. For finite $L$ the theorem compares
+$\lohat$ with the envelope class, not with $\Lip_T$. Source (iii) remains,
+and Theorem~\ref{prop:sources}(iii) bounds it.
+\end{remark}
+
+\subsection{Other envelope classes}
+\label{sec:envclasses}
+
+Most results of this section depend on the Lipschitz class only
+through a few properties. Call a family of completion classes
+$(\Comp_T)_T$ an \emph{envelope family} with edges
+$\elo_f \le \eup_f$ if, for every $T$:
+\begin{enumerate}[label=(E\arabic*)]
+  \item every $w' \in \Comp_T$ satisfies
+        $\elo_f(\xi) \le \sem{f}_{w'}(\xi) \le \eup_f(\xi)$ for all $f$ and
+        all $\xi \ge 0$ (in particular, the edges enclose every signal
+        compatible with the observations up to $T$);
+  \item each edge is piecewise linear with finitely many pieces on every
+        bounded interval.
+\end{enumerate}
+The family has \emph{exact observations} if, in addition,
+$\elo_f = \eup_f = \sem{f}_w$ on $[0, T]$ (E0). The Lipschitz and step
+families have exact observations; the noisy family of
+Sect.~\ref{sec:noise} does not. Let $\Allow^T_f(\xi) = [\elo_f(\xi),
+\eup_f(\xi)]$ and define $(\lohat, \uphat)$ by
+Definition~\ref{def:interval}.
+
+\begin{proposition}[Transfer]
+\label{prop:transfer}
+For any envelope family, the following hold with the same proofs:
+\begin{itemize}
+  \item Lemma~\ref{lem:atom} and Lemma~\ref{lem:recmono};
+  \item Theorem~\ref{thm:approx-sound}, which uses only (E1);
+  \item Lemma~\ref{thm:observed}, if the family has exact observations
+        (E0);
+  \item Theorem~\ref{thm:width} in its first form, with the supremum
+        over $[t - \Hm, t + \Hp]$;
+  \item Theorem~\ref{thm:interval-alg}, which uses only (E2).
+\end{itemize}
+Theorem~\ref{thm:approx-mono} holds if, in addition, the allowed sets
+shrink: $\Allow^{T'}_f \subseteq \Allow^T_f$ for $T' > T$. This can always
+be enforced by intersecting each new envelope with the previous one, and
+the intersection remains sound because the true trace lies in both.
+Theorem~\ref{thm:polarity} holds if, in addition, every edge completion
+of Lemma~\ref{lem:edges} belongs to $\Comp_T$.
+\end{proposition}
+\begin{proof}
+Each listed proof refers to the Lipschitz class only through the
+properties named. The atom closed form uses only that
+$\Allow^T_f(\xi)$ is a closed interval. Exactness on observed windows
+needs single-valued allowed sets on $[0, T]$, which is (E0). Soundness uses only (E1). The
+width bound uses only the edges. The polyhedral algorithm needs the
+relational representation to be a finite union of convex polyhedra,
+which (E2) provides. Single-polarity exactness uses (E1), through
+Theorem~\ref{thm:approx-sound}, and the membership of the edge
+completion $g^-$.
+\end{proof}
+
+\begin{example}[Bounded acceleration]
+\label{ex:accel}
+Systems with inertia have bounded acceleration. Suppose $|\ddot x_f| \le
+a_f$ and an enclosure $\dot x_f(T) \in [\dot x^-_f, \dot x^+_f]$ of the
+current velocity is available, from a velocity sensor or from finite
+differences with an error bound. Every admissible continuation satisfies
+\[
+\sem{f}_w(T) + \dot x^-_f d - \tfrac{a_f}{2}d^2 \le \sem{f}_{w'}(T + d)
+\le \sem{f}_w(T) + \dot x^+_f d + \tfrac{a_f}{2}d^2 ,
+\]
+intersected with $[m_f, M_f]$ and with the Lipschitz cone if a rate bound
+is also known. The lower quadratic is concave and the upper one convex.
+Replacing each by its piecewise-linear interpolation at $n$ breakpoints
+on $[T, T + \Hp]$ moves the lower edge down and the upper edge up. This
+gives an envelope family satisfying (E1) and (E2), whose edge error is
+$O(a_f(\Hp)^2/n^2)$. Near $T$, its width is
+$(\dot x^+_f - \dot x^-_f)d + a_f d^2$ instead of $2L_f d$. Soundness and
+the width bound transfer. Monotonicity holds after intersecting with
+earlier envelopes. Theorem~\ref{thm:polarity} does not transfer, for two
+reasons. First, the piecewise-linear relaxed edges have kinks, and so
+are not in the bounded-acceleration class even without clamping.
+Second, a trajectory with bounded acceleration cannot reach the value
+bound $m_f$ with non-zero velocity, so the clamped edge
+$\max\{m_f, \cdot\}$ is not attainable. The envelope is sound, but loose
+near the bounds.
+\end{example}
+
+\begin{remark}[Coupling between signals]
+Envelope families bound each signal separately. Physical relations
+between signals, such as $\dot x = v$, couple reads of \emph{different}
+signals. They can be added to the coupled atom clause of
+Definition~\ref{def:coupled} whenever they are linear at fixed read
+times. For $\dot x = v$ with $|\dot v| \le a$, for example,
+$|x(\xi') - x(\xi) - v(\xi)(\xi' - \xi)| \le \frac{a}{2}(\xi' - \xi)^2$,
+which is linear in the read values once $\xi, \xi'$ are fixed but
+quadratic in the time variables. Handling such constraints polyhedrally
+requires splitting the time domain and relaxing the quadratic term. We
+leave this to future work.
+\end{remark}
+
+% =====================================================================
+\section{Assumptions in Practice: Violations, Noise, Calibration}
+\label{sec:robustness}
+
+Every guarantee so far is relative to the completion class. Whether the
+real system stays in the class is a statement about the future. This
+section makes that dependence explicit and limits it. With exact
+observations, early verdicts are \emph{alarm-or-correct}: an early
+verdict can be wrong only if the monitor observes a violation of the
+assumptions before the pastified monitor would have answered. We then
+give a recovery policy, a noise model, and a probabilistic reading.
+Under noise, alarm-or-correct weakens to ``correct, or the assumptions
+on the true signal are false''. Some such failures are not observable.
+All times are logical times, the time stamps of the data
+(Sect.~\ref{sec:algorithms}).
+
+\subsection{Alarm-or-correct verdicts}
+
+In the noise-free setting of Sect.~\ref{sec:semantics}, the monitor
+checks each new segment against the bounds. Since signals are linearly
+interpolated, a segment is consistent with $\Lip(m, M, L)$ if and only if
+its endpoint samples lie in $[m_f, M_f]$ and differ by at most
+$L_f\Delta$. A violation is reported at step $T$ if this check fails on
+$[T - \Delta, T]$. Write $T_{\Past}(t) = \lceil (t + \Hp)/\Delta\rceil\Delta$.
+
+\begin{theorem}[Alarm or correct]
+\label{thm:alarm}
+Let $\Comp_T = \Lip_T(m, M, L)$, and suppose that no violation was
+reported up to step $T$ and that $\lohat_T(t) > 0$. Then either a
+violation is reported at some step in $(T, T_{\Past}(t)]$, or
+$\rob(w, t, \varphi) \ge \lohat_T(t) > 0$, and so $w, t \models
+\varphi$. Dually for $\uphat_T(t) < 0$.
+\end{theorem}
+\begin{proof}
+Suppose no violation is reported in $(T, T^*]$ with $T^* = T_{\Past}(t)$.
+Then the data on $[T, T^*]$ is consistent with the bounds. Let $w^*$
+agree with $w$ on $[0, T^*]$ and be constant after $T^*$. On
+$[T, \infty)$, $w^*$ respects the value bounds, and it is
+$L_f$-Lipschitz by the triangle inequality at $T^*$, as in
+Lemma~\ref{lem:prefixclosed}(i). So $w^* \in \Lip_T$. The window
+$[t - \Hm, t + \Hp]$ lies in $[0, T^*]$, so by
+Lemma~\ref{lem:locality} and Theorem~\ref{thm:approx-sound},
+$\rob(w, t, \varphi) = \rob(w^*, t, \varphi) \ge \lo_T(t) \ge
+\lohat_T(t) > 0$. Theorem~\ref{thm:robsound} concludes.
+\end{proof}
+
+Theorem~\ref{thm:alarm} turns the unverifiable adequacy assumption into
+a checkable one. It does not make an early verdict unconditional. A
+consumer that acts on it before $T_{\Past}(t)$ must accept that the
+verdict may later be retracted. The following policy makes this
+explicit.
+
+\begin{definition}[Recovery policy]
+\label{def:policy}
+Fix nominal bounds $B_0 = (m, M, L)$, an inflation factor $\gamma > 0$
+and a window length $W > 0$. The monitor works in \emph{epochs}, each
+with fixed bounds $B$. An early verdict for $t$ issued at
+$\widehat{\TTV}(t)$ is \emph{provisional} and is tagged with the bounds
+$B$ of its epoch. Each new segment is checked against the current bounds
+and against the bounds of every outstanding provisional verdict.
+\begin{enumerate}[label=(\arabic*)]
+  \item A provisional verdict is \emph{retracted} as soon as a segment in
+        $(\widehat{\TTV}(t), T_{\Past}(t)]$ violates its tagged bounds,
+        and \emph{confirmed} at $T_{\Past}(t)$ otherwise.
+  \item A violation of the current bounds at $T_a$ raises an
+        \emph{alarm}, which is reported to the consumer as an event in
+        its own right. A violated rate or value assumption is often the
+        safety-relevant event itself, such as an actuator fault or an
+        unexpected manoeuvre. A new epoch then starts at $T_a$, with
+        bounds re-estimated on the window $[T_a - W, T_a]$:
+        $L'_f = (1 + \gamma)\max(L_f, \text{largest slope observed in the
+        window})$, and similarly $m'_f, M'_f$ from the smallest and
+        largest values observed in the window. These bounds are
+        satisfied by all data in the window, in particular by the latest
+        sample.
+  \item After a period of length $W$ without an alarm, a new epoch with
+        the nominal bounds $B_0$ starts at the first step whose last
+        $W$ time units of data satisfy $B_0$.
+  \item Every evaluation time receives a final value at $T_{\Past}(t)$.
+        With exact observations, this is the exact robustness from the
+        pastified monitor of~\cite{chalupa2026}, which runs alongside and
+        makes no assumptions. Under noise it is the final interval of
+        Sect.~\ref{sec:noise}.
+\end{enumerate}
+\end{definition}
+
+\begin{corollary}[Guarantees of the policy]
+\label{cor:policy}
+In logical time and with exact observations:
+\begin{itemize}
+  \item every confirmed verdict is correct;
+  \item every provisional verdict is confirmed or retracted by
+        $T_{\Past}(t)$;
+  \item every evaluation time receives its exact robustness at
+        $T_{\Past}(t)$;
+  \item every violation of the current bounds is reported as an alarm;
+  \item an isolated violation affects the bounds for at most $W$ time
+        units plus the time until the data satisfies $B_0$ again.
+\end{itemize}
+\end{corollary}
+\begin{proof}
+A confirmed verdict was issued under bounds $B$ that no data violated
+up to $T_{\Past}(t)$. Moreover, no violation of $B$ occurred before its
+issue time, since otherwise its epoch would have ended. So
+Theorem~\ref{thm:alarm}, applied to $\Lip(B)$, gives correctness. This
+holds even if the epoch changed in between, because each verdict is
+checked against its own bounds. The second, fourth and fifth claims
+hold by construction. The third holds by~\cite[Thm.~5.1]{chalupa2026}.
+The re-estimated bounds are satisfied by the latest sample, so the
+envelope of every epoch is non-empty.
+\end{proof}
+
+\subsection{Noisy observations}
+\label{sec:noise}
+
+At high sampling rates, measurement noise breaks the consecutive-difference
+check. With noise of size $\delta$, two exact-valued samples
+$\Delta = 0.033$\,s apart may differ by $2\delta + L\Delta$. We
+therefore model the true signal separately from its observations.
+
+\begin{assumption}[Bounded noise]
+\label{ass:noise}
+Each true signal $x_f : [0, \infty) \to [m_f, M_f]$ is
+$L_f$-Lipschitz, and the monitor observes $y_{f,i}$ with
+$|y_{f,i} - x_f(i\Delta)| \le \delta_f$.
+\end{assumption}
+
+Let $\mathcal{K}_T$ be the set of traces satisfying
+Assumption~\ref{ass:noise} that are consistent with the observations up
+to $T$. The robustness of interest is now $\rob(x, t, \varphi)$ of the
+\emph{true} trace, and the predictive interval is $\lo^\delta_T(t) =
+\inf_{x \in \mathcal{K}_T}\rob(x, t, \varphi)$ (similarly
+$\up^\delta_T(t)$). Define, for all $\xi \ge 0$,
+\[
+\elo_f(\xi) = \max\Big\{m_f,\ \max_{i\Delta \le T}\big(y_{f,i} - \delta_f - L_f|\xi - i\Delta|\big)\Big\},
+\quad
+\eup_f(\xi) = \min\Big\{M_f,\ \min_{i\Delta \le T}\big(y_{f,i} + \delta_f + L_f|\xi - i\Delta|\big)\Big\}.
+\]
+(For $L_f = \infty$, the term of sample $i$ applies only at
+$\xi = i\Delta$.) Unlike in Sect.~\ref{sec:approx}, the past is now
+uncertain too: the edges differ before $T$.
+
+\begin{theorem}[Noisy observations]
+\label{thm:noise}
+Under Assumption~\ref{ass:noise}:
+\begin{enumerate}[label=(\alph*)]
+  \item \emph{Checkability.} $\mathcal{K}_T \ne \emptyset$ if and only if,
+        for all $f$ and all samples $i, j$ up to $T$,
+        $y_{f,i} - \delta_f \le M_f$, $y_{f,i} + \delta_f \ge m_f$, and
+        $|y_{f,i} - y_{f,j}| \le 2\delta_f + L_f|i - j|\Delta$. Only pairs
+        with $|i - j|\Delta < (M_f - m_f)/L_f$ need to be checked.
+  \item \emph{Edges are admissible.} If $\mathcal{K}_T \ne \emptyset$,
+        every choice of $\elo_f$ or $\eup_f$ for each $f$ is a trace in
+        $\mathcal{K}_T$, and every $x \in \mathcal{K}_T$ satisfies
+        $\elo_f \le x_f \le \eup_f$.
+  \item \emph{Transfer.} $(\mathcal{K}_T)_T$ is an envelope family in the
+        sense of Sect.~\ref{sec:envclasses}, without exact observations,
+        and its allowed sets shrink with $T$ without any consistency
+        hypothesis. Hence soundness, monotonicity, the width bound in
+        its first form, and single-polarity exactness
+        (Theorems~\ref{thm:approx-sound}, \ref{thm:approx-mono},
+        \ref{thm:width} and~\ref{thm:polarity}) hold for the true trace.
+        Lemma~\ref{thm:observed} does not hold; part (d) replaces it.
+  \item \emph{Residual width.} If $T \ge t + \Hp$, then
+        $\uphat_T(t) - \lohat_T(t) \le K\max_f(2\delta_f + L_f\Delta)$,
+        with $K$ as in Theorem~\ref{thm:width}.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+(b) Each function $\xi \mapsto y_{f,i} - \delta_f - L_f|\xi - i\Delta|$ is
+$L_f$-Lipschitz, and so is a maximum of such functions and a constant. So
+$\elo_f$ is $L_f$-Lipschitz, and $\elo_f \ge m_f$. Every
+$x \in \mathcal{K}_T$ satisfies $x_f(\xi) \ge x_f(i\Delta) - L_f|\xi -
+i\Delta| \ge y_{f,i} - \delta_f - L_f|\xi - i\Delta|$, and $x_f \ge m_f$.
+Hence $x_f \ge \elo_f$, and symmetrically $x_f \le \eup_f$. If
+$\elo_f \le \eup_f$ everywhere, then $\elo_f \le M_f$, and at each sample
+$y_{f,i} - \delta_f \le \elo_f(i\Delta) \le \eup_f(i\Delta) \le y_{f,i} +
+\delta_f$. So $\elo_f$, and symmetrically $\eup_f$, satisfies
+Assumption~\ref{ass:noise} and the observations. Signals are
+constrained independently, so any per-signal choice of edges is in
+$\mathcal{K}_T$.
+
+(a) If $\mathcal{K}_T \ne \emptyset$, then $\elo_f \le \eup_f$ by (b).
+Conversely, $\elo_f \le \eup_f$ everywhere if and only if every
+constituent of the maximum lies below every constituent of the minimum.
+For two samples this means $y_{f,i} - y_{f,j} - 2\delta_f \le L_f(|\xi -
+i\Delta| + |\xi - j\Delta|)$ for all $\xi$, and the right-hand side is
+minimal, equal to $L_f|i-j|\Delta$, for $\xi$ between the two samples.
+The constants give $m_f \le y_{f,j} + \delta_f$ and
+$y_{f,i} - \delta_f \le M_f$. Then (b) gives a member of
+$\mathcal{K}_T$. For $|i - j|\Delta \ge (M_f - m_f)/L_f$ the pair
+condition follows from the bound conditions:
+$y_{f,i} - y_{f,j} \le (M_f + \delta_f) - (m_f - \delta_f) \le 2\delta_f +
+L_f|i - j|\Delta$.
+
+(c) Property (E1) is (b). For (E2), on each sampling interval, and on
+$[T, \infty)$, every constituent is affine, so the region between the
+edges is one convex polyhedron per interval. Adding a sample adds a
+constituent to each maximum and minimum, so $\Allow^{T'}_f \subseteq
+\Allow^T_f$. The proofs of the cited theorems use only these facts
+(Proposition~\ref{prop:transfer}). Edge completions are in the class
+by (b).
+
+(d) Every read time $\xi \le t + \Hp \le T$ lies between two samples at
+most $\Delta$ apart, and one of them is within $\Delta/2$ of $\xi$. Using
+that sample's constituents, $\eup_f(\xi) - \elo_f(\xi) \le 2\delta_f +
+L_f\Delta$. Conclude as in Theorem~\ref{thm:width}.
+\end{proof}
+
+The check of (a) is incremental and local. A new sample is compared with
+the samples of the last $(M_f - m_f)/L_f$ time units. Samples older than
+the earliest pending read time minus $(M_f - m_f + 2\delta_f)/L_f$ do not
+affect any edge on the window, so they can be discarded. Under noise,
+an alarm means exactly that the observations refute
+Assumption~\ref{ass:noise}. Violations that the samples cannot reveal,
+such as a spike between two samples or an error within the noise band,
+remain possible. For these, the guarantee is conditional on the
+assumption, as for any model-based monitor. So under noise,
+Theorem~\ref{thm:alarm} weakens to: every verdict is correct
+\emph{provided} the true signal satisfies Assumption~\ref{ass:noise},
+and every violation that the samples refute raises an alarm.
+
+\paragraph{Final values under noise.}
+The pastified monitor computes the robustness of the interpolated
+\emph{observations}, which is a different signal from the true trace,
+so under noise its output is not the quantity we predict. The monitor
+therefore keeps $t$ pending until $T \ge t + \Hp$ and then reports the
+final interval $[\lohat_T(t), \uphat_T(t)]$. Under
+Assumption~\ref{ass:noise}, this interval contains
+$\rob(x, t, \varphi)$, and by (d) its width is at most
+$K\max_f(2\delta_f + L_f\Delta)$. It does not shrink further, since the
+noise is irreducible.
+
+\subsection{Where the bounds come from}
+\label{sec:bounds}
+
+The bounds $m, M, L$, and $\delta$ can come from:
+\begin{itemize}
+  \item physical limits: actuator saturation, maximum climb rate or
+        acceleration, sensor datasheets;
+  \item the operational design envelope stated in the requirements;
+  \item reachability analysis of a plant model, where any sound
+        over-approximation of the reachable tube yields edges satisfying
+        (E1);
+  \item data.
+\end{itemize}
+The bounds trade timeliness for confidence. Suppose the class is
+adequate and $\rob(w, t, \varphi) \ge \mu_0 > 0$. Then
+$\lohat_T(t) \ge \uphat_T(t) - W \ge \mu_0 - W$, where $W$ is the width
+bound of Theorem~\ref{thm:width}. So a verdict is guaranteed once the
+remaining horizon $t + \Hp - T$ drops below $\mu_0/(2KL)$, where
+$L = \max_f L_f$. This guaranteed gain shrinks in proportion as $L$ is
+inflated.
+
+\begin{proposition}[Calibrated bounds]
+\label{prop:calibrated}
+Fix an evaluation time $t$. Suppose the bounds are chosen such that,
+with probability at least $1 - \alpha$ over the system's randomness, the
+true trace satisfies them on the whole interval $[T_0(t), t + \Hp]$.
+Then the verdict for $t$, whenever it is issued, is correct with
+probability at least $1 - \alpha$.
+\end{proposition}
+\begin{proof}
+The issue time $T \ge T_0(t)$ depends on the data. Coverage from
+$T_0(t)$ ensures that, on the coverage event, the trace satisfies the
+bounds on $[T, t + \Hp]$ for every possible $T$. Then it is one of the
+completions over which the interval at $T$ was taken, and
+Theorem~\ref{thm:approx-sound} and Proposition~\ref{thm:verdict} apply.
+\end{proof}
+
+The guarantee holds for each verdict separately, not for all verdicts
+simultaneously. Over many evaluation times, the expected fraction of
+wrong verdicts is at most $\alpha$. A simultaneous guarantee requires
+coverage on the union of the windows, for instance by a union bound or
+by calibrating on the whole run.
+
+Such bounds can be calibrated by conformal prediction, as
+in~\cite{lindemann2023}. The nonconformity score must be the largest
+rate (or value) excursion over the whole window, not a per-time-point
+residual. Otherwise the coverage guarantee holds only marginally at
+each time, while Proposition~\ref{prop:calibrated} needs joint coverage
+of the window.
+
+% =====================================================================
+\section{Online Algorithm}
+\label{sec:algorithms}
+
+\subsection{Paired-variable polyhedral evaluation}
+
+Signal representations are now the relational representations of
+Definition~\ref{def:envelope}: observed pieces on $[0, T]$ and
+$\Env^T_f$. So \alg{Term} may return a relation in which $v$ is only
+bounded. A \emph{pair encoding} of $(g_\ell, g_\upsilon)$ on a domain $D$
+is a finite list of convex polyhedra over $(z, v_\ell, v_\upsilon)$, where
+$z$ is the evaluation time and the free variables, whose projection on
+$z$ is $D$ and in which $(z, a, b)$ implies $a = g_\ell(z)$ and
+$b = g_\upsilon(z)$.
+
+\begin{algorithm}[ht]
+\caption{\textup{\textsc{IntervalRobust}}}
+\label{alg:interval}
+\begin{algorithmic}[1]
+\Require formula $\varphi$; domain constraints $P_d$; relational signal
+  representations $P_f$ (observed pieces on $[0,T]$ $\sqcup\ \Env^T_f$)
+\Ensure list of polyhedra $P$ and variables $(v_\ell, v_\upsilon)$
+\If{$\varphi \equiv \theta_1 < \theta_2$}
+  \State $(P', v) \gets \Call{Term}{\theta_2 - \theta_1, P_d}$
+    \Comment{\cite[Alg.~3]{chalupa2026}; $v$ may be non-functional}
+  \State $P'' \gets P' \sqcap \{\tilde v = v\}$ \Comment{$\tilde v$ fresh; functional in $\tilde v$}
+  \State $(P_\ell, v_\ell) \gets \Call{EliminateByInf}{P'', \tilde v, v, \R}$;\quad
+         $(P_\upsilon, v_\upsilon) \gets \Call{EliminateBySup}{P'', \tilde v, v, \R}$
+  \State \Return $(P_\ell \sqcap P_\upsilon,\ v_\ell, v_\upsilon)$
+\ElsIf{$\varphi \equiv \neg\varphi'$}
+  \State $(P', v_\ell', v_\upsilon') \gets \Call{IntervalRobust}{\varphi', P_d}$
+  \State \Return $(\textup{\textsc{Eliminate}}(\{v_\ell', v_\upsilon'\},\ P' \sqcap \{v_\ell = -v_\upsilon',\ v_\upsilon = -v_\ell'\}),\ v_\ell, v_\upsilon)$
+\ElsIf{$\varphi \equiv \varphi_1 \lor \varphi_2$}
+  \State $(P_i, v_{\ell,i}, v_{\upsilon,i}) \gets \Call{IntervalRobust}{\varphi_i, P_d}$ for $i = 1, 2$
+  \State $Q_\ell \gets \textsc{Max}(\textsc{Eliminate}(\{v_{\upsilon,1}\}, P_1), \textsc{Eliminate}(\{v_{\upsilon,2}\}, P_2))$ with result $v_\ell$
+  \State $Q_\upsilon \gets \textsc{Max}(\textsc{Eliminate}(\{v_{\ell,1}\}, P_1), \textsc{Eliminate}(\{v_{\ell,2}\}, P_2))$ with result $v_\upsilon$
+    \Comment{\textsc{Max}: \cite[Alg.~2, lines 17--24]{chalupa2026}}
+  \State \Return $(Q_\ell \sqcap Q_\upsilon,\ v_\ell, v_\upsilon)$
+\ElsIf{$\varphi \equiv \exists x \in J.\,\varphi'$}
+  \State $(P', v_\ell', v_\upsilon') \gets \Call{IntervalRobust}{\varphi', P_d \sqcap \{x \in J\}}$
+  \State $(Q_\ell, v_\ell) \gets \Call{EliminateBySup}{\textup{\textsc{Eliminate}}(\{v_\upsilon'\}, P'), v_\ell', x, J}$
+  \State $(Q_\upsilon, v_\upsilon) \gets \Call{EliminateBySup}{\textup{\textsc{Eliminate}}(\{v_\ell'\}, P'), v_\upsilon', x, J}$
+  \State \Return $(Q_\ell \sqcap Q_\upsilon,\ v_\ell, v_\upsilon)$
+\EndIf
+\end{algorithmic}
+\end{algorithm}
+
+Taking the two pairs $\textsc{Max}$ separately is the same as
+splitting into the four cases $v_{\ell,1} \gtrless v_{\ell,2}$,
+$v_{\upsilon,1} \gtrless v_{\upsilon,2}$. Lines 3--4 implement ``tightest
+lower and upper bound on $v$'': \alg{EliminateBySup} with objective
+$\tilde v = v$ and eliminated variable $v$ calls \alg{PlpMaximize} on
+each polyhedron, and its dominated-point removal takes the largest
+bound over the polyhedra. Line 4 can equivalently be written with
+\alg{PlpMinimize} and \alg{PlpMaximize} per polyhedron, followed by
+dominated-point removal.
+
+\begin{lemma}[Relational terms]
+\label{lem:relterm}
+With relational signal representations, \alg{Term}$(\theta, P_d)$
+returns a list $(P', v)$ such that, for every admissible $z \in P_d$,
+$\{a : (z, a) \in \bigcup P'\} = c + \sum_k \sigma_k \Allow^T_{f_k}(\xi_k)$
+in the notation of Lemma~\ref{lem:atom}, applied to the term $\theta$
+in place of $\theta_2 - \theta_1$. That is, it is the set of values of
+$\theta$ when each read occurrence independently takes an allowed value.
+\end{lemma}
+\begin{proof}
+By induction on $\theta$, following the cases of \alg{Term}.
+\emph{Constants and variables:} the set is $\{c\}$.
+\emph{Read $f(\tau)$:} the output $P_f[t_f \mapsto \tau, v_f \mapsto v]
+\sqcap P_d$ contains $(z, a)$ if and only if $(\sem{\tau}_z, a)$ lies in
+the relational representation, that is, $a \in
+\Allow^T_f(\sem{\tau}_z)$. By property~(H) of Lemma~\ref{lem:locality},
+$\sem{\tau}_z \ge 0$, and the representation covers all of $[0, \infty)$.
+So this set is non-empty.
+\emph{Sum and difference:} the output is
+$\textsc{Eliminate}(\{v_1, v_2\}, P_1 \sqcap P_2 \sqcap \{v = v_1 \pm
+v_2\})$. Here $v_1$ and $v_2$ are distinct fresh variables, so $(z, a)$ is
+in it if and only if $a = a_1 \pm a_2$ for some $a_i$ in the set of the
+$i$-th operand. This is the Minkowski sum (or difference). Because the
+two operands use different variables, their read values are chosen
+independently.
+\end{proof}
+
+\begin{theorem}[Correctness of Algorithm~\ref{alg:interval}]
+\label{thm:interval-alg}
+For every subformula $\psi$ and domain $P_d$ of admissible valuations,
+$\alg{IntervalRobust}(\psi, P_d)$ returns a pair encoding of
+$(\lohat_T(\cdot, \psi), \uphat_T(\cdot, \psi))$ on $P_d$
+(Definition~\ref{def:interval}).
+\end{theorem}
+\begin{proof}
+We use three facts about encodings. (P1) If $(P_\ell, v_\ell)$ and
+$(P_\upsilon, v_\upsilon)$ encode $g_\ell$ and $g_\upsilon$ on the same
+domain $D$, then $P_\ell \sqcap P_\upsilon$ is a pair encoding on $D$.
+Indeed, $v_\ell$ does not occur in $P_\upsilon$ and $v_\upsilon$ does not
+occur in $P_\ell$, so $\bigcup_{i,j}(P_{\ell,i} \cap P_{\upsilon,j})$
+contains $(z, a, b)$ if and only if $(z, a) \in \bigcup P_\ell$ and
+$(z, b) \in \bigcup P_\upsilon$. (P2) Projecting $v_\upsilon$ out of a pair
+encoding gives an encoding of $g_\ell$ on $D$, and symmetrically. (P3)
+\textsc{Max} applied to encodings of $g_1, g_2$ on $D$ encodes
+$\max(g_1, g_2)$ on $D$. The two case polyhedra $\{v_1 \ge v_2,\ v' =
+v_1\}$ and $\{v_1 < v_2,\ v' = v_2\}$, intersected with $P_1 \sqcap P_2$,
+cover every $z \in D$ exactly once, and in each case $v' = \max(v_1, v_2)$.
+This is the disjunction case of (C3).
+
+We prove the theorem by induction on $\psi$.
+\emph{Atom.} By Lemma~\ref{lem:relterm}, the slice of $\bigcup P'$ at $z$
+is the interval $V(z) = [\lohat(z,\alpha), \uphat(z,\alpha)]$ of
+Lemma~\ref{lem:atom}. $P''$ is functional in $\tilde v$. By (C2) with
+$x = v$ and $I = \R$, line 4 gives an encoding of
+$z \mapsto \sup V(z) = \uphat(z,\alpha)$ on $P_d$. By
+Lemma~\ref{lem:elinf}, it also gives an encoding of $\inf V(z) =
+\lohat(z,\alpha)$. Each convex polyhedron of $P'$ bounds $v$ above and
+below, since all value bounds are finite. So no $\pm\infty$ marker
+arises. Line 5 is (P1).
+\emph{Negation.} The returned list contains $(z, a, b)$ if and only if
+$(z, -b, -a) \in \bigcup P'$, which by induction holds if and only if
+$a = -\uphat(z,\varphi')$ and $b = -\lohat(z,\varphi')$.
+\emph{Disjunction.} Use the induction hypothesis, then (P2), then (P3)
+for each end, then (P1).
+\emph{Existential.} By induction, $P'$ is a pair encoding on
+$P_d \sqcap \{x \in J\}$. By (P2), $\textsc{Eliminate}(\{v_\upsilon'\}, P')$
+encodes $(z, a) \mapsto \lohat(z[x \leftarrow a], \varphi')$ and is
+functional in $v_\ell'$, which is what (C2) requires. By (C2),
+$Q_\ell$ encodes $z \mapsto \sup_{a \in J}\lohat(z[x\leftarrow a],\varphi')$,
+which is the $\lohat$ clause. Likewise $Q_\upsilon$ encodes the $\uphat$
+clause. Both are defined on the same domain, the $z \in P_d$ (all of
+them, when $J \ne \emptyset$). (P1) gives the result. So the two
+suprema are taken separately, as Definition~\ref{def:interval}
+prescribes, and projecting out the other variable first is correct.
+\end{proof}
+
+\subsection{The online loop}
+
+The loop maintains the \emph{pending domain} $D_T$. This is the set of
+evaluation times $t \ge \Hm$ with $T - \Hp < t < T$ whose verdict is
+still open. It is a finite union of intervals. All of $D_T$ is evaluated
+in \emph{one} call of Algorithm~\ref{alg:interval}, rather than one call
+per segment. Times with $t + \Hp \le T$ leave the domain; their exact
+value comes from the pastified monitor of~\cite{chalupa2026}, which runs
+alongside. Prediction runs only at the steps of a schedule
+$\mathcal{S} \subseteq \Delta\mathbb{N}$, for example every $\kappa$-th
+step.
+
+\begin{algorithm}[ht]
+\caption{\textup{\textsc{IntervalMonitor}}}
+\label{alg:monitor}
+\begin{algorithmic}[1]
+\Require $\varphi$ with horizons $\Hp, \Hm$; nominal bounds $m, M, L$;
+  sampling period $\Delta$; schedule $\mathcal{S}$; stream of segments
+  $w_1, w_2, \dots$
+\Ensure provisional verdicts and intervals for pending times; final
+  values; alarms
+\State $D \gets \emptyset$; current bounds $B \gets (m, M, L)$
+\For{$i \ge 1$}
+  \State receive $w_i$; $T \gets i\Delta$; pass $w_i$ to the pastified monitor
+  \State add the pieces of $w_i$ to $P_f$, replace the point piece by $\{t_f = T,\ v_f = \sem{f}_w(T)\}$
+  \State $D \gets (D \cup [(i-1)\Delta, i\Delta)) \cap [\Hm, \infty) \cap (T - \Hp, \infty)$
+  \State check $w_i$ against $B$ and against the bounds of every outstanding provisional verdict; apply Definition~\ref{def:policy} (may change $B$)
+  \State rebuild $\Env^T_f$ from $B$ for all $f \in F$
+  \If{$T \in \mathcal{S}$}
+    \State $(P, v_\ell, v_\upsilon) \gets \Call{IntervalRobust}{\varphi, \{t \in D\}}$
+      \Comment{one call}
+    \State output $(P, v_\ell, v_\upsilon)$; issue provisional verdicts, tagged with $B$, where $v_\ell > 0$ or $v_\upsilon < 0$
+    \State $D \gets D \setminus \{t : v_\ell(t) > 0 \text{ or } v_\upsilon(t) < 0\}$
+  \EndIf
+  \State drop signal pieces ending at or before $\min(\{T\} \cup D) - \Hm$
+    \Comment{safe by Lemma~\ref{lem:locality}}
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+Lines 4 and 5 run on every step, including steps that raise an alarm.
+So the representation never has gaps. The envelope of line 7 is
+non-empty because Definition~\ref{def:policy} always chooses bounds that
+the latest sample satisfies.
+
+\paragraph{Logical and wall-clock time.}
+All statements in this paper refer to \emph{logical} time, the time
+stamps of the data. ``At step $T$'' means after processing the data up
+to $T$. The monitor \emph{keeps up} if the processing of each step
+(lines 3--13 and the pastified monitor) finishes in wall-clock time
+before the next segment arrives, possibly with a bounded pipeline delay.
+Only under this hypothesis do the logical-time guarantees translate into
+wall-clock guarantees, with a constant lag. Whether it holds is an
+empirical question about the implementation (RQ3).
+
+\begin{theorem}[Online correctness and cost]
+\label{thm:online}
+In logical time:
+\begin{enumerate}[label=(\roman*)]
+  \item at every scheduled step $T$, the output for every $t \in D_T$ is
+        $(\lohat_T(t), \uphat_T(t))$ for the current bounds $B$;
+  \item every provisional verdict is alarm-or-correct with respect to the
+        bounds it is tagged with (Theorem~\ref{thm:alarm}). If those
+        bounds are not violated, it is never contradicted by a later
+        interval computed under the same bounds;
+  \item with exact observations, every evaluation time $t \ge \Hm$
+        receives its exact robustness at $T_{\Past}(t)$;
+  \item no read is made before time $0$;
+  \item each step makes at most one call of Algorithm~\ref{alg:interval},
+        on a domain of length less than $\Hp + \Delta$;
+  \item the retained signal pieces lie in
+        $(T - \Hp - \Hm - 2\Delta, T]$, that is, at most
+        $\lceil (\Hp + \Hm)/\Delta\rceil + 2$ pieces per signal plus the
+        envelope.
+\end{enumerate}
+If the monitor keeps up, (i)--(iii) hold in wall-clock time with a
+constant lag.
+\end{theorem}
+\begin{proof}
+(i) Let $t \in D_T$. Every read of $\varphi$ at $t$ is at a time
+$\ge t - \Hm \ge 0$ (Lemma~\ref{lem:locality}), which also proves (iv).
+Line 4 adds every segment, alarms included. Every earlier execution of
+line 13 used a minimum over a set containing a time $\le t$: either $t$
+itself, if $t$ was already pending, or that step's $T$, which is at most
+$t$ otherwise. So no piece covering a read of $t$ is missing, and the
+retained pieces agree with the full relational representation for the
+current bounds on every read. Theorem~\ref{thm:interval-alg} gives the
+output.
+(ii) Theorem~\ref{thm:alarm}, applied with the tagged bounds, which line 6
+keeps checking. Without a violation of these bounds, the data is
+consistent with them, and Theorem~\ref{thm:approx-mono} gives
+$\lohat_{T'}(t) \ge \lohat_T(t)$ and $\uphat_{T'}(t) \le \uphat_T(t)$ for
+$T' > T$.
+(iii) This is the correctness of the pastified
+monitor~\cite[Thm.~5.1]{chalupa2026}, and it does not depend on the
+bounds.
+(v) Line 5 keeps only $t \in (T - \Hp, T)$.
+(vi) After line 5, $\inf D > T - \Hp - \Delta$, so line 13 keeps only
+pieces ending after $T - \Hp - \Hm - \Delta$. Pieces have length
+$\Delta$, so they start after $T - \Hp - \Hm - 2\Delta$.
+The last sentence is the definition of keeping up.
+\end{proof}
+
+\paragraph{Schedules.}
+The schedule trades latency for computation, and it does not affect
+soundness.
+
+\begin{proposition}[Any schedule is sound]
+\label{prop:schedule}
+Let $T_j \le T$ be the last scheduled step before $T$. If no alarm
+occurred in $(T_j, T]$, then
+$[\lohat_{T_j}(t), \uphat_{T_j}(t)] \supseteq [\lohat_T(t), \uphat_T(t)]
+\supseteq [\lo_T(t), \up_T(t)]$, and under adequacy it contains
+$\rob(w, t, \varphi)$. A result computed from data up to $T_j$ therefore
+remains a sound enclosure whenever its computation finishes. Verdicts
+are delayed by at most the gap between scheduled steps plus the
+computation time.
+\end{proposition}
+\begin{proof}
+Theorem~\ref{thm:approx-mono} gives the first inclusion and
+Theorem~\ref{thm:approx-sound} the second. Under adequacy, $w$ is a
+completion in $\Lip_T$, so its robustness lies in $[\lo_T(t),
+\up_T(t)]$.
+\end{proof}
+
+With a schedule of period $\kappa\Delta$, a pipelined call may take up
+to $\kappa\Delta$ of wall-clock time without the predictor falling
+behind. \emph{If} a call on the F-16 property ($\Hp = 20$\,s) finishes
+within $1$\,s, predicting once per second adds at most about $1$\,s of
+latency to each early verdict, against $20$\,s for the pastified
+monitor. Nothing in this paper establishes that hypothesis. Note also
+that the prototype of~\cite{chalupa2026} needs $0.210$\,s per segment of
+$\Delta = 0.033$\,s on this property~\cite[Table~1]{chalupa2026}, so even
+the pastified fallback does not keep up in real time in that
+implementation. Our experiments therefore report logical-time gains
+(RQ1) and wall-clock costs (RQ3) separately.
+
+\paragraph{Output size.}
+For formulas with quantifiers we have no polynomial bound on the number
+of polyhedra; neither does~\cite{chalupa2026}. For the quantifier-free
+fragment, where the prediction is most often used (STL-like formulas
+with fixed offsets), the output size is bounded.
+
+\begin{proposition}[Size of the approximate interval, quantifier-free case]
+\label{prop:size}
+Let $\varphi$ be quantifier-free with $n$ atoms, let $N$ be the largest
+number of retained pieces per signal, and $K$ the largest number of
+reads per atom. Then $t \mapsto \lohat_T(t)$ and $t \mapsto \uphat_T(t)$
+are piecewise linear on $D_T$, with at most $5n^2K(N + 3) + 1$ pieces
+each.
+\end{proposition}
+\begin{proof}
+For a quantifier-free temporal formula, each read is $f(t + \delta_k)$
+with a constant $\delta_k$. By Lemma~\ref{lem:atom}, the atom clause is
+$a_\alpha(t) = c + \sum_k \sigma_k \beta^{\pm}_{f_k}(t + \delta_k)$. Each
+edge is piecewise linear with at most $N + 3$ pieces on the window: the
+observed pieces, the sloped envelope piece, and the clamp. So each
+$a_\alpha$ has at most $P = K(N + 3)$ pieces. Negation, $\max$ and
+$\min$ only select among their arguments, so at every $t$,
+$\lohat_T(t)$ equals $\pm a_\alpha(t)$ for some atom $\alpha$. Consider
+the $2n$ functions $\pm a_\alpha$. Call $t$ an \emph{event} if it is a
+breakpoint of some $a_\alpha$, or a point where two of the $2n$
+functions cross. Between consecutive events, all $2n$ functions are
+linear and their order is fixed, so the $\min$/$\max$ tree selects the
+same function throughout, and $\lohat_T$ is linear there. There are at
+most $nP$ breakpoints. Two functions with $p$ and $q$ pieces are both
+linear on each of the at most $p + q$ cells of their common refinement,
+so they cross at most once per cell (or coincide). Hence there are at
+most $\binom{2n}{2}\cdot 2P \le 4n^2P$ crossings, and at most
+$5n^2P$ events in total. The pieces number at most one more than the
+events. The argument for $\uphat_T$ is the same.
+\end{proof}
+
+% =====================================================================
+\section{Experimental Evaluation}
+\label{sec:experiments}
+
+\todo{This section fixes the protocol. All numbers must come from runs
+of the implementation; none are reported yet.}
+
+\paragraph{Implementation.}
+We extend the prototype of~\cite{chalupa2026} (Python, SymPy, pplpy /
+Parma Polyhedra Library),
+\url{https://github.com/ista-vamos/artifact-fm-qsfo}, with:
+\begin{itemize}
+  \item relational signal pieces (envelopes and noisy edges);
+  \item paired robustness variables;
+  \item \alg{EliminateByInf} and \alg{PlpMinimize} via
+        Lemma~\ref{lem:elinf};
+  \item the coupled atom clause of Sect.~\ref{sec:coupled};
+  \item the pending-domain loop with schedules
+        (Algorithm~\ref{alg:monitor});
+  \item the two-trace evaluation of Corollary~\ref{cor:twotrace};
+  \item the recovery policy of Definition~\ref{def:policy}.
+\end{itemize}
+Ground truth on small instances is computed with
+Algorithm~\ref{alg:exact} (step class) and with the procedure of
+Theorem~\ref{thm:lipapprox} (Lipschitz class, with
+$\varepsilon = 10^{-3}$).
+
+\paragraph{Benchmarks.}
+The benchmarks of~\cite{chalupa2026} other than altitude recovery have
+$\Hp = 0$ (Remark after Corollary~\ref{cor:twotrace}), so they offer no
+room for prediction. We use the following, with 100 traces each:
+\begin{description}[style=nextline]
+  \item[B1 Altitude recovery] F-16 P3 of~\cite{chalupa2026,heidlauf2018},
+        $\Hp = 20$\,s. It is in the STL fragment and single-polarity, so
+        it exercises Theorem~\ref{thm:polarity} and allows comparison
+        with STL RoSI.
+  \item[B2 Stabilization] $\mathit{alt}(t) < 500 \to
+        \exists \mathsf{c} \in [0, 10].\ \exists r \in [300, 13000].\ \forall \mathsf{d}
+        \in [0, 5].\ |\mathit{alt}(t + \mathsf{c} + \mathsf{d}) - r| <
+        \varepsilon$. This has a value quantifier and mixed polarity, so
+        source (i) is present (Example~\ref{ex:stab}).
+  \item[B3 Rate relative to an unknown future reference]
+        $\forall \mathsf{d} \in [0, h].\ v(t + h_0 + \mathsf{d}) \le
+        v(t + h_0) + c$. It has mixed polarity on unknown reads, so
+        sources (ii) and (iii) are present, and it exercises the coupled
+        refinement.
+  \item[B4 Swarm separation with look-ahead] \todo{Formula and data for
+        the drone-swarm scenario: pairwise distance $\ge d_{\min}$
+        within the next $h$ seconds after a manoeuvre command. Reads
+        positions of several drones with both polarities.}
+  \item[B5 Scaling family] Synthetic formulas with controlled $\Hp/\Delta$,
+        quantifier depth, and number of reads per atom, on random
+        Lipschitz traces.
+\end{description}
+For every signal we report the bounds $m, M, L$ and the noise level
+$\delta$ used, and how they were obtained (physical limits for F-16 from
+the model of~\cite{heidlauf2018}; calibration on held-out traces for the
+swarm).
+
+\paragraph{Baselines.}
+\begin{itemize}
+  \item the pastified monitor of~\cite{chalupa2026};
+  \item naive partial evaluation under the definedness convention
+        of~\cite[Remark~1]{chalupa2026}, which is unsound for prediction
+        (Sect.~\ref{sec:prelim}), to measure how often it errs;
+  \item STL RoSI~\cite{deshmukh2017} on B1, where it should coincide
+        with our bounds-only class;
+  \item the exact intervals (Algorithm~\ref{alg:exact} and
+        Theorem~\ref{thm:lipapprox}) on small instances;
+  \item where the F-16 model is available, a model-based predictive
+        monitor in the style of~\cite{yu2022}, to quantify what the
+        bounded-rate assumptions give up relative to a full model.
+\end{itemize}
+
+\paragraph{Research questions.}
+\begin{description}[style=nextline]
+  \item[RQ1 Gain.] Distribution of $T_{\Past}(t) - \widehat{\TTV}(t)$
+        (Definition~\ref{def:ttv}) for the Lipschitz class, the
+        bounds-only class, and the coupled refinement.
+  \item[RQ2 Tightness.] Width of $[\lohat, \uphat]$ and of the coupled
+        interval against the exact interval; confirmation of exactness
+        on B1 (Theorem~\ref{thm:polarity}); comparison with the bound of
+        Theorem~\ref{thm:width}.
+  \item[RQ3 Cost.] Time per call of Algorithm~\ref{alg:interval} and
+        memory, against $\Hp/\Delta$, quantifier depth and number of
+        signals; the smallest schedule period that keeps up with the
+        stream (Proposition~\ref{prop:schedule}); two-trace evaluation
+        versus Algorithm~\ref{alg:interval}.
+  \item[RQ4 Assumptions.] Alarm rate, retraction rate and gain as
+        functions of $\delta$ and of the inflation factor $\gamma$
+        (Sect.~\ref{sec:robustness}), on traces with injected
+        disturbances.
+  \item[RQ5 Early termination.] Simulation time saved by stopping at the
+        first confirmed verdict, as in~\cite{deshmukh2017}.
+\end{description}
+
+\begin{table}[ht]
+\centering
+\caption{RQ1: mean gain $T_{\Past}(t) - \widehat{\TTV}(t)$ in seconds
+(pastified gain is $0$ by definition). \todo{Fill from runs.}}
+\label{tab:rq1}
+\begin{tabular}{lccc}
+\toprule
+Benchmark & Lipschitz & coupled & bounds only \\
+\midrule
+B1 Altitude recovery & \todo{} & \todo{} & \todo{} \\
+B2 Stabilization     & \todo{} & \todo{} & \todo{} \\
+B3 Rate              & \todo{} & \todo{} & \todo{} \\
+B4 Swarm             & \todo{} & \todo{} & \todo{} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{RQ3: mean time per call (seconds) and smallest sustainable
+schedule period. The pastified monitor takes $0.210$\,s per segment on
+B1~\cite[Table~1]{chalupa2026}. \todo{Fill from runs.}}
+\label{tab:rq3}
+\begin{tabular}{lccc}
+\toprule
+Benchmark & Alg.~\ref{alg:interval} & two-trace (Cor.~\ref{cor:twotrace}) & period \\
+\midrule
+B1 & \todo{} & \todo{} & \todo{} \\
+B2 & \todo{} & --- & \todo{} \\
+B3 & \todo{} & --- & \todo{} \\
+B4 & \todo{} & --- & \todo{} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Threats to validity.}
+\begin{itemize}
+  \item \emph{Adequacy of the bounds:} verdicts are correct only within
+        the assumptions. RQ4 measures the effect of violations, and
+        Theorem~\ref{thm:alarm} limits it.
+  \item \emph{Sampling:} violations between samples are invisible in
+        the noisy setting (Sect.~\ref{sec:noise}).
+  \item \emph{Offline replay:} recorded traces are replayed, not
+        produced in closed loop.
+  \item \emph{Implementation:} the prototype inherits the performance of
+        SymPy and PPL, so absolute timings overstate what an optimized
+        implementation would need.
+\end{itemize}
+
+% =====================================================================
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{STL robustness and online monitoring.}
+Quantitative semantics for STL~\cite{fainekos2009,donze2010} are
+computed efficiently offline~\cite{donze2013} and
+online~\cite{dokhanchi2014}. Online algorithms evaluate the formula on
+the data seen so far and either delay the answer until the horizon has
+passed or report partial information.
+
+\paragraph{Partial traces and robust satisfaction intervals.}
+Three-valued semantics on truncated paths~\cite{eisner2003,bauer2011}
+answer ``inconclusive'' until the observed prefix decides a property.
+Deshmukh et al.~\cite{deshmukh2017} introduced robust satisfaction
+intervals for STL. Unknown future values range over given bounds, and
+intervals are propagated compositionally. For STL formulas and value
+bounds, our envelope semantics corresponds, up to presentation, to this
+propagation. We add:
+\begin{itemize}
+  \item rate bounds, which yield verdicts that value bounds cannot;
+  \item first-order quantification, handled symbolically;
+  \item an exact characterization of when the propagation is tight
+        (Theorems~\ref{prop:sources}, \ref{thm:polarity}, \ref{conj:tight}
+        and~\ref{thm:coupled}) and how loose it can be
+        (Theorem~\ref{thm:width});
+  \item complexity results for the exact interval
+        (Theorems~\ref{thm:hard}, \ref{thm:np} and~\ref{thm:lipapprox});
+  \item an explicit treatment of violated assumptions
+        (Sect.~\ref{sec:robustness}).
+\end{itemize}
+
+\paragraph{Predictive monitoring.}
+Predictive runtime verification uses knowledge about the system to
+anticipate verdicts. For discrete systems, this knowledge comes from
+static analysis~\cite{zhang2012}, a priori timed models~\cite{pinisetty2017},
+or learned hidden Markov models~\cite{babaee2018}. For STL, Yu et
+al.~\cite{yu2022} rule out continuations that are infeasible for a known
+dynamical model, using reachability. Qin and Deshmukh~\cite{qin2020}
+forecast signals with time-series models and report satisfaction
+probabilities. Lindemann et al.~\cite{lindemann2023} use conformal
+prediction to give distribution-free guarantees for learned trajectory
+predictors. These approaches need a model or a predictor and target STL.
+Ours targets SFO and needs only bounded-rate assumptions, which are
+worst-case and checkable from the data (Theorem~\ref{thm:noise}).
+Reachable tubes from a model fit our framework as envelope families
+(Sect.~\ref{sec:envclasses}). Calibrated predictors fit it through
+Proposition~\ref{prop:calibrated}.
+
+\paragraph{Uncertain observations.}
+Finkbeiner et al.~\cite{finkbeiner2022} monitor STL under measurement
+error, consisting of an unknown offset and bounded per-sample noise,
+using affine arithmetic and SMT. Visconti et al.~\cite{visconti2021}
+monitor spatio-temporal properties online over imprecise,
+interval-valued signals. Our noise model (Sect.~\ref{sec:noise}) combines
+per-sample noise with a rate bound. This makes the set of consistent
+signals a Lipschitz tube whose edges are themselves consistent signals,
+which is what makes single-polarity exactness survive noise.
+
+\paragraph{First-order and freeze extensions.}
+SFO~\cite{bakhirkin2018} can express the value freezing of
+STL$^*$~\cite{brim2014} by value quantification. We build on the quantitative semantics and
+polyhedral monitor of Chalupa et al.~\cite{chalupa2026}. First-order
+temporal logics over discrete event streams are monitored by
+MonPoly-style algorithms~\cite{basin2015}. Those algorithms quantify
+over data domains rather than over continuous time and signal values.
+
+\paragraph{Quantitative and approximate monitoring.}
+Henzinger and co-authors~\cite{henzinger2021,henzinger2022} study which
+quantitative properties admit exact or approximate monitors, and give
+abstract monitors that trade precision for resources. Our approximation
+is a concrete instance. Exactness is traded for cost, and the loss is
+characterized syntactically.
+
+\paragraph{Interval analysis.}
+Sources (ii) and (iii) of Theorem~\ref{prop:sources} are the dependency
+problem of interval arithmetic~\cite{moore1966}. Theorem~\ref{conj:tight}
+is an analogue of the exactness of interval evaluation for expressions in
+which each variable occurs once.
+
+% =====================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+We defined predictive robust satisfaction intervals for SFO under
+bounded-rate assumptions. They are sound, monotone, alarm-or-correct, and
+converge to the exact robustness of the pastified monitor. Computing the
+exact intervals is NP-hard, already for quantifier-free formulas. They
+are computable exactly for step continuations and to any precision for
+rate-bounded ones. The envelope approximation is cheap, and we
+characterized its loss: three sources, two of which the coupled
+refinement removes; exactness for single-polarity and for
+disjoint-read formulas; and width at most linear in the remaining
+horizon. The construction extends to noisy observations, in which case
+the assumptions become checkable from the data.
+
+The main limitation is source (i), the exchange of the choice of
+continuation with existential quantifiers. It dominates for
+stabilization-type properties (Example~\ref{ex:stab}). Removing it in
+general is as hard as computing the exact interval, but tractable
+special cases, such as a single value quantifier over an interval, may
+exist. Further directions:
+\begin{itemize}
+  \item envelope families from reachability analysis of plant models,
+        and relational constraints between signals;
+  \item exact algorithms for the bounds-only class with time
+        quantifiers;
+  \item incremental evaluation that reuses the polyhedra between steps;
+  \item shielding and control synthesis driven by the predictive
+        interval.
+\end{itemize}
+
+% =====================================================================
+\begin{thebibliography}{99}
+
+\bibitem{bakhirkin2018}
+A.~Bakhirkin, T.~Ferr\`ere, T.~A. Henzinger, D.~Ni\v{c}kovi\'c.
+The first-order logic of signals: keynote.
+In \emph{EMSOFT}, IEEE, 2018.
+
+\bibitem{chalupa2026}
+M.~Chalupa, T.~A. Henzinger, N.~E. Sara\c{c}, E.~Yu.
+Quantitative monitoring of signal first-order logic.
+arXiv:2603.00728, 2026.
+
+\bibitem{deshmukh2017}
+J.~V. Deshmukh, A.~Donz\'e, S.~Ghosh, X.~Jin, G.~Juniwal, S.~A. Seshia.
+Robust online monitoring of signal temporal logic.
+\emph{Formal Methods in System Design}, 51(1):5--30, 2017.
+
+\bibitem{maler2004}
+O.~Maler, D.~Ni\v{c}kovi\'c.
+Monitoring temporal properties of continuous signals.
+In \emph{FORMATS/FTRTFT}, LNCS 3253, pp.~152--166, 2004.
+
+\bibitem{fainekos2009}
+G.~E. Fainekos, G.~J. Pappas.
+Robustness of temporal logic specifications for continuous-time signals.
+\emph{Theor. Comput. Sci.}, 410(42):4262--4291, 2009.
+
+\bibitem{donze2010}
+A.~Donz\'e, O.~Maler.
+Robust satisfaction of temporal logic over real-valued signals.
+In \emph{FORMATS}, LNCS 6246, pp.~92--106, 2010.
+
+\bibitem{donze2013}
+A.~Donz\'e, T.~Ferr\`ere, O.~Maler.
+Efficient robust monitoring for STL.
+In \emph{CAV}, LNCS 8044, pp.~264--279, 2013.
+
+\bibitem{dokhanchi2014}
+A.~Dokhanchi, B.~Hoxha, G.~Fainekos.
+On-line monitoring for temporal logic robustness.
+In \emph{RV}, LNCS 8734, pp.~231--246, 2014.
+
+\bibitem{eisner2003}
+C.~Eisner, D.~Fisman, J.~Havlicek, Y.~Lustig, A.~McIsaac, D.~Van Campenhout.
+Reasoning with temporal logic on truncated paths.
+In \emph{CAV}, 2003.
+
+\bibitem{bauer2011}
+A.~Bauer, M.~Leucker, C.~Schallhart.
+Runtime verification for LTL and TLTL.
+\emph{ACM TOSEM}, 20(4), 2011.
+
+\bibitem{henzinger2021}
+T.~A. Henzinger, N.~E. Sara\c{c}.
+Quantitative and approximate monitoring.
+In \emph{LICS}, IEEE, 2021.
+
+\bibitem{henzinger2022}
+T.~A. Henzinger, N.~Mazzocchi, N.~E. Sara\c{c}.
+Abstract monitors for quantitative specifications.
+In \emph{RV}, LNCS 13498, pp.~200--220, 2022.
+
+\bibitem{moore1966}
+R.~E. Moore.
+\emph{Interval Analysis}.
+Prentice-Hall, 1966.
+
+\bibitem{heidlauf2018}
+P.~Heidlauf, A.~Collins, M.~Bolender, S.~Bak.
+Verification challenges in F-16 ground collision avoidance and other
+automated maneuvers.
+In \emph{ARCH@ADHS}, 2018.
+
+\bibitem{yu2022}
+X.~Yu, W.~Dong, X.~Yin, S.~Li.
+Online monitoring of dynamic systems for signal temporal logic
+specifications with model information.
+In \emph{IEEE Conference on Decision and Control (CDC)}, 2022.
+
+\bibitem{qin2020}
+X.~Qin, J.~V. Deshmukh.
+Clairvoyant monitoring for signal temporal logic.
+In \emph{FORMATS}, LNCS 12288, pp.~178--195, 2020.
+
+\bibitem{lindemann2023}
+L.~Lindemann, X.~Qin, J.~V. Deshmukh, G.~J. Pappas.
+Conformal prediction for STL runtime verification.
+In \emph{ICCPS}, pp.~142--153, ACM, 2023.
+
+\bibitem{visconti2021}
+E.~Visconti, E.~Bartocci, M.~Loreti, L.~Nenzi.
+Online monitoring of spatio-temporal properties for imprecise signals.
+In \emph{MEMOCODE}, pp.~78--88, ACM, 2021.
+
+\bibitem{finkbeiner2022}
+B.~Finkbeiner, M.~Fr\"anzle, F.~Kohn, P.~Kr\"oger.
+A truly robust signal temporal logic: monitoring safety properties of
+interacting cyber-physical systems under uncertain observation.
+\emph{Algorithms}, 15(4):126, 2022.
+
+\bibitem{zhang2012}
+X.~Zhang, M.~Leucker, W.~Dong.
+Runtime verification with predictive semantics.
+In \emph{NASA Formal Methods (NFM)}, LNCS 7226, pp.~418--432, 2012.
+
+\bibitem{pinisetty2017}
+S.~Pinisetty, T.~J\'eron, S.~Tripakis, Y.~Falcone, H.~Marchand,
+V.~Preoteasa.
+Predictive runtime verification of timed properties.
+\emph{Journal of Systems and Software}, 132:353--365, 2017.
+
+\bibitem{babaee2018}
+R.~Babaee, A.~Gurfinkel, S.~Fischmeister.
+Prevent: a predictive run-time verification framework using statistical
+learning.
+In \emph{SEFM}, LNCS 10886, pp.~205--220, 2018.
+
+\bibitem{brim2014}
+L.~Brim, P.~Dluho\v{s}, D.~\v{S}afr\'anek, T.~Vejpustek.
+STL$^*$: extending signal temporal logic with signal-value freezing
+operator.
+\emph{Information and Computation}, 236:52--67, 2014.
+
+\bibitem{basin2015}
+D.~Basin, F.~Klaedtke, S.~M\"uller, E.~Z\u{a}linescu.
+Monitoring metric first-order temporal properties.
+\emph{Journal of the ACM}, 62(2):15:1--15:45, 2015.
+
+\bibitem{impagliazzo2001}
+R.~Impagliazzo, R.~Paturi, F.~Zane.
+Which problems have strongly exponential complexity?
+\emph{Journal of Computer and System Sciences}, 63(4):512--530, 2001.
+
+\bibitem{tarski1951}
+A.~Tarski.
+\emph{A Decision Method for Elementary Algebra and Geometry}.
+University of California Press, 2nd edition, 1951.
+
+\bibitem{collins1975}
+G.~E. Collins.
+Quantifier elimination for real closed fields by cylindrical algebraic
+decomposition.
+In \emph{Automata Theory and Formal Languages}, LNCS 33, pp.~134--183,
+1975.
+
+\end{thebibliography}
+
+\end{document}

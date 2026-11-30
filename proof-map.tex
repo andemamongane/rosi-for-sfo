@@ -1,0 +1,727 @@
+% =====================================================================
+%  Proof map for "Dynamics-Informed Robust Satisfaction Intervals for SFO"
+%  Companion to rosi-sfo-paper.tex. Item labels (D1, L3, T5, ...) and
+%  \label keys match the paper draft; line numbers refer to
+%  rosi-sfo-paper.tex as of 2026-11-18.
+% =====================================================================
+\documentclass[11pt]{article}
+
+\usepackage[margin=0.9in]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs,longtable,array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+% ---------- notation (same as the paper) ----------
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\sem}[1]{[\![#1]\!]}
+\newcommand{\rob}{\mu}
+\newcommand{\Comp}{\mathcal{C}}
+\newcommand{\Lip}{\mathrm{Lip}}
+\newcommand{\Step}{\mathrm{Step}}
+\newcommand{\Env}{E}
+\newcommand{\lo}{\ell}
+\newcommand{\up}{\upsilon}
+\newcommand{\lohat}{\hat{\ell}}
+\newcommand{\uphat}{\hat{\upsilon}}
+\newcommand{\Hp}{H^{+}}
+\newcommand{\Hm}{H^{-}}
+\newcommand{\Past}{\Pi}
+\newcommand{\alg}[1]{\textup{\textmd{\textsc{#1}}}}
+
+% ---------- status colours ----------
+\definecolor{stdone}{RGB}{0,120,60}
+\definecolor{stsketch}{RGB}{215,120,0}
+\definecolor{sttodo}{RGB}{200,30,30}
+\definecolor{stopen}{RGB}{120,120,120}
+\definecolor{stext}{RGB}{30,80,170}
+\definecolor{stdef}{RGB}{90,90,90}
+
+\newcommand{\Sdone}{\textcolor{stdone}{\textsf{proved}}}
+\newcommand{\Ssketch}{\textcolor{stsketch}{\textsf{sketch}}}
+\newcommand{\Stodo}{\textcolor{sttodo}{\textsf{no proof}}}
+\newcommand{\Sopen}{\textcolor{stopen}{\textsf{open}}}
+\newcommand{\Sext}{\textcolor{stext}{\textsf{imported}}}
+\newcommand{\Sdef}{\textcolor{stdef}{\textsf{definition}}}
+
+\newcommand{\gap}[1]{\par\noindent\textcolor{sttodo}{\textbf{Gap.}}\ #1\par}
+\newcommand{\idea}[1]{\par\noindent\textbf{Key idea.}\ #1\par}
+\newcommand{\uses}[1]{\par\noindent\textbf{Uses.}\ #1\par}
+\newcommand{\goal}[1]{\par\noindent\textbf{Goal.}\ #1\par}
+
+% ---------- TikZ styles ----------
+\tikzset{
+  item/.style={draw, rounded corners=2pt, line width=0.8pt, align=center,
+               font=\footnotesize, inner sep=3pt, minimum height=0.8cm,
+               text width=2.1cm, fill=white},
+  done/.style={item, draw=stdone, fill=stdone!8},
+  sketch/.style={item, draw=stsketch, fill=stsketch!10},
+  todo/.style={item, draw=sttodo, fill=sttodo!8},
+  open/.style={item, draw=stopen, dashed, fill=stopen!6},
+  ext/.style={item, draw=stext, fill=stext!8},
+  defn/.style={item, draw=stdef, fill=stdef!5, rounded corners=0pt},
+  imp/.style={item, draw=stdef, dotted, fill=white},
+  dep/.style={-{Stealth[length=2mm]}, line width=0.6pt, draw=black!60},
+  head/.style={font=\scriptsize\sffamily\bfseries, text=black!55},
+}
+
+\title{Proof Map\\[2pt]\large Robust Satisfaction Intervals for SFO}
+\author{Companion to \texttt{rosi-sfo-paper.tex}}
+\date{Snapshot of 18 November 2026}
+
+\begin{document}
+\maketitle
+
+\noindent This document records only the logical structure of the paper's
+proofs: what the paper claims, which result each proof uses, what each proof
+does, and what is still missing. It contains no new mathematics. Item codes
+(D1, L3, T5, \dots) and the \verb|\label| keys are those of the draft;
+``l.~$n$'' is a line number in \texttt{rosi-sfo-paper.tex}.
+
+\paragraph{Status legend.}
+\Sdone: full proof written in the draft (green \texttt{gproof}).
+\Ssketch: proof sketch only.
+\Stodo: statement with no proof.
+\Sopen: conjecture or open question.
+\Sext: result taken from Chalupa et al.~[CHSY26].
+\Sdef: definition.
+
+\tableofcontents
+
+% =====================================================================
+\section{The headline claims}
+\label{sec:headline}
+
+The paper makes four groups of claims. Each group is a chain of results,
+called a \emph{thread} below.
+
+\begin{enumerate}[label=\textbf{(\Alph*)}]
+  \item \textbf{Semantics.} The interval $[\lo_T(t), \up_T(t)]$
+        (D3) gives sound verdicts (T1), shrinks as $T$ grows (T2), and is
+        the exact robustness from time $t + \Hp$ on, where it agrees with
+        the pastified monitor (T5).
+        \emph{Status: complete.}
+  \item \textbf{Exact computation.} For step completions the interval is
+        computed exactly by Algorithm~A1 (T7).
+        \emph{Status: rests on L6 (sketch) and on an unspecified
+        \alg{EliminateByInf}.}
+  \item \textbf{Approximation.} The envelope semantics $[\lohat, \uphat]$
+        (D12) contains $[\lo, \up]$ (T14), is exact on observed windows
+        (T15), shrinks as $T$ grows (T16), and is exact for
+        single-polarity formulas (T18).
+        \emph{Status: T15 complete; T14, T16, T18 sketched; P17 has no
+        proof.}
+  \item \textbf{Algorithms.} Algorithm~A2 computes $(\lohat, \uphat)$
+        (T20), and the online loop A3 reports these intervals with sound,
+        final verdicts at bounded cost (T21).
+        \emph{Status: T20 has no proof; T21 sketched.}
+\end{enumerate}
+
+\noindent The chains, read from conclusion to premises:
+\begin{align*}
+\text{(A)}\quad & \text{T1} \Leftarrow \text{D3} + \text{[C, Thm 1]};
+  \qquad \text{T2} \Leftarrow \text{Lemma PC} + \text{L3};
+  \qquad \text{T5} \Leftarrow \text{L3} + \text{L4} + \text{[C, Thm 3]}.\\
+\text{(B)}\quad & \text{T7} \Leftarrow \text{L6} + \alg{EliminateByInf}
+  + \text{L13 (iterated $\inf$)} + \text{[C, App.~A.3]}.\\
+\text{(C)}\quad & \text{T14} \Leftarrow \text{D12} + \text{L11};
+  \quad \text{T15} \Leftarrow \text{L3 (H)};
+  \quad \text{T16} \Leftarrow \text{D10} + \text{D12};
+  \quad \text{T18} \Leftarrow \text{polarity} + \text{L11} + \text{T14}.\\
+\text{(D)}\quad & \text{T21} \Leftarrow \text{T20} + \text{T14} +
+  \text{T15} + \text{T16};
+  \qquad \text{T20} \Leftarrow \text{[C, App.~A.3]} + \alg{PlpMinimize}.
+\end{align*}
+
+% =====================================================================
+\section{Standing assumptions used inside proofs}
+\label{sec:assumptions}
+
+Several proofs rely on hypotheses that are stated once, or only inside a
+proof. They are collected here so that each final statement can carry the
+ones it needs.
+
+\begin{enumerate}[label=\textbf{S\arabic*}, leftmargin=2.2em]
+  \item \label{S:formula} $\varphi$ is temporal and bounded-response; its
+        horizons $\Hp, \Hm$ are finite (Sect.~3 preamble, l.~239).
+  \item \label{S:eval} Evaluation times satisfy $t \ge \Hm(\varphi)$
+        (l.~241). Together with~(H) of L3 this means \emph{no read is ever
+        made before time $0$}, so the definedness convention of [C, Rem.~1]
+        is never triggered. (Consequence: the clause ``reads before $0$''
+        in D3, l.~341, can be dropped.)
+  \item \label{S:consistent} The data observed on $(T, T']$ is
+        consistent with the completion class (bounds and slopes). Used by
+        Lemma PC, T2, T16 and T21. T2 says this only in its proof
+        (l.~372); it should be in the statement.
+  \item \label{S:nonempty} $\Comp_T \ne \emptyset$. Used by T5 to turn a
+        set of values into one value. True when $\Comp_T$ is adequate, and
+        for $\Lip_T$ when $m_f \le \sem{f}_w(T) \le M_f$. For
+        $\Step_T(U)$ it needs a point of $U$ with $u_{f,0} =
+        \sem{f}_w(T)$.
+  \item \label{S:rename} Bound variables are renamed apart from $t$, so
+        $t \mapsto t - h$ is capture-free (L4, l.~450).
+  \item \label{S:admissible} ``Every read'' means every read occurrence
+        under every \emph{admissible} valuation: $\nu(t) = t_0$ and every
+        bound variable in its range (defined in the proof of L3, l.~401;
+        reused in T15).
+\end{enumerate}
+
+% =====================================================================
+\section{Results imported from Chalupa et al.}
+\label{sec:imported}
+
+\begin{center}
+\small
+\begin{tabular}{@{}l p{6.2cm} p{5.2cm}@{}}
+\toprule
+Code & Content & Used by\\
+\midrule
+C-T1 & Robustness is sound: $\rob > 0 \Rightarrow \models$,
+       $\rob < 0 \Rightarrow \not\models$ [C, Thm.~1]. & T1\\
+C-D5 & Definition of $\Hp, \Hm$: every read offset lies in
+       $[-\Hm, \Hp]$ [C, Def.~5]. & L3 (property~(H)), hence T2, T5, T15\\
+C-T2 & Pastification; the term identity
+       $\sem{\theta[t\mapsto t-h]}_{\nu'} = \sem{\theta}_\nu$
+       [C, Thm.~2]. & L4\\
+C-T3 & Exactness of the polyhedral monitor for past-time formulas;
+       memory bound [C, Thm.~3]. & T5, Cor.~two-trace, T21\\
+C-A3 & Correctness lemmas for \alg{Term}, \alg{FormulaRobust},
+       \alg{EliminateBySup}, \alg{PlpMaximize} [C, App.~A.3]. &
+       L6, T7, T20\\
+C-R1 & Definedness convention [C, Rem.~1]. & D3, L3, L4 (moot under
+       \ref{S:eval})\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent\textbf{Risk.} Threads (B) and (D) re-open the internals of C-A3
+with a larger parameter space (B) or two robustness variables (D). These
+are the parts of the paper that depend most on someone else's proofs; any
+lemma there that silently assumes a single functional robustness variable,
+or a fixed set of parameters, must be re-checked.
+
+% =====================================================================
+\section{Dependency graphs}
+\label{sec:graphs}
+
+An arrow $X \to Y$ means that the proof of $Y$ uses $X$.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  % row 0: imported results and D1
+  \node[ext]  (CT1) at (0.0, 2.0) {C-T1\\robustness sound};
+  \node[defn] (D1)  at (2.6, 2.0) {D1\\completion classes};
+  \node[ext]  (CD5) at (7.4, 2.0) {C-D5\\horizons};
+  \node[ext]  (CT2) at (10.0, 2.0) {C-T2\\pastification};
+  \node[ext]  (CT3) at (12.6, 2.0) {C-T3\\monitor exact};
+  % row 1: definitions and lemmas
+  \node[defn] (D3) at (1.6, 0.2) {D3\\interval $[\lo_T,\up_T]$};
+  \node[defn] (D2) at (4.4, 0.2) {D2\\adequacy, prefix-closure};
+  \node[done] (L3) at (7.4, 0.2) {L3\\locality};
+  \node[done] (L4) at (10.0, 0.2) {L4\\quant.\ pastification};
+  % row 2
+  \node[done] (T1) at (0.0, -1.6) {T1\\verdict soundness};
+  \node[done] (T5) at (10.0, -1.6) {T5\\convergence};
+  % row 3
+  \node[done] (PC)  at (4.4, -3.4) {Lemma PC\\prefix-closure};
+  \node[done] (T2)  at (7.4, -3.4) {T2\\monotone refinement};
+  \node[defn] (TTV) at (10.0, -3.4) {Def.\ TTV\\$\mathrm{TTV}(t) \le t+\Hp$};
+
+  \draw[dep] (D1) -- (D3);
+  \draw[dep] (D1) -- (D2);
+  \draw[dep] (D2) -- (PC);
+  \draw[dep] (CT1) -- (T1);
+  \draw[dep] (D3) -- (T1);
+  \draw[dep] (CD5) -- (L3);
+  \draw[dep] (CT2) -- (L4);
+  \draw[dep] (PC) -- (T2);
+  \draw[dep] (L3) -- (T2);
+  \draw[dep] (D3) -- (T2);
+  \draw[dep] (L3) -- (T5);
+  \draw[dep] (L4) -- (T5);
+  \draw[dep] (CT3) to[bend left=20] (T5);
+  \draw[dep] (T5) -- (TTV);
+\end{tikzpicture}
+\caption{Thread (A): semantics, Sect.~3 of the paper. All proofs are
+written. Not drawn: D3 $\to$ T5. Lemma PC is \texttt{lem:prefixclosed} (l.~279); it has no code in
+the primer.}
+\label{fig:partA}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,scale=0.9,transform shape]
+  % row 0: imported / definitions
+  \node[ext]  (CA3) at (0.4, 2.2) {C-A3\\Chalupa App.~A.3};
+  \node[imp]  (D1)  at (3.0, 2.2) {D1\\(Fig.~\ref{fig:partA})};
+  \node[defn] (D10) at (5.4, 2.2) {D10\\envelope $\Env^T_f$};
+  \node[defn] (D12) at (8.2, 2.2) {D12\\interval semantics};
+  \node[imp]  (L3)  at (11.0, 2.2) {L3, property (H)\\(Fig.~\ref{fig:partA})};
+  % row 1: lemmas
+  \node[sketch] (L6) at (0.0, 0.4) {L6\\finite parametrization};
+  \node[todo, font=\scriptsize, text width=2.3cm] (EI)  at (2.6, 0.4) {\alg{EliminateByInf}\\spec missing};
+  \node[done] (L11) at (5.4, 0.4) {L11\\envelope containment};
+  \node[done] (T15) at (11.0, 0.4) {T15\\exact on observed};
+  \node[defn] (POL) at (13.6, 0.4) {Def.\ polarity};
+  % row 2: theorems
+  \node[todo]   (T7)  at (1.3, -1.6) {T7\\A1 correct};
+  \node[sketch] (T14) at (5.6, -1.6) {T14\\approx.\ sound};
+  \node[done]   (L13) at (8.2, -1.6) {L13\\exchange};
+  \node[sketch] (T16) at (10.8, -1.6) {T16\\approx.\ monotone};
+  \node[sketch] (T18) at (13.6, -1.6) {T18\\single-polarity exact};
+  % row 3: consequences / open
+  \node[open] (C8)  at (0.0, -3.6) {C8\\NP-hardness};
+  \node[open] (R9)  at (2.4, -3.6) {R9\\exact $\Lip$ / PL};
+  \node[item, draw=stdef] (CV) at (4.8, -3.6) {Cor.\\approx.\ verdicts};
+  \node[todo] (P17) at (10.4, -3.6) {P17\\sources of imprecision};
+  \node[open] (C19) at (12.8, -3.6) {C19\\tightness};
+  \node[item, draw=stdef] (C2T) at (15.2, -3.6) {Cor.\\two-trace};
+  % row 4: algorithms
+  \node[todo]   (T20) at (1.3, -5.6) {T20\\A2 correct};
+  \node[sketch] (T21) at (7.2, -5.6) {T21\\online loop};
+
+  \draw[dep] (CA3) -- (L6);
+  \draw[dep] (L6) -- (T7);
+  \draw[dep] (EI) -- (T7);
+  \draw[dep] (D1) -- (L11);
+  \draw[dep] (D10) -- (L11);
+  \draw[dep] (L11) -- (T14);
+  \draw[dep] (D12) -- (T14);
+  \draw[dep] (D10) -- (T16);
+  \draw[dep] (D12) -- (T16);
+  \draw[dep] (L3) -- (T15);
+  \draw[dep] (POL) -- (T18);
+  \draw[dep] (T14) to[bend right=20] (T18);
+  \draw[dep] (T14) -- (CV);
+  \draw[dep] (T14) -- (P17);
+  \draw[dep] (L13) -- (P17);
+  \draw[dep] (T18) -- (C19);
+  \draw[dep] (T18) -- (C2T);
+  \draw[dep] (T20) -- (T21);
+  \draw[dep] (T14) -- (T21);
+  \draw[dep] (T16) -- (T21);
+\end{tikzpicture}
+\caption{Threads (B)--(D): Sects.~4--6 of the paper. Edges left out to
+keep the figure readable: C-A3 $\to$ T7, T20; L13 $\to$ T7, T18;
+L11 $\to$ T18; T15 $\to$ T21; T1 $\to$ Cor.\ approx.\ verdicts;
+C-T3 $\to$ Cor.\ two-trace, T21. The ledger
+(Sect.~\ref{sec:ledger}) lists every dependency.}
+\label{fig:partBCD}
+\end{figure}
+
+\clearpage
+% =====================================================================
+\section{Ledger}
+\label{sec:ledger}
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}l l l p{3.6cm} p{3.4cm}@{}}
+\toprule
+Code & \verb|\label| & Status & Proof uses & Used by\\
+\midrule
+\endhead
+\multicolumn{5}{@{}l}{\textit{Section 3: semantics}}\\
+D1 & def:completions & \Sdef & & D2, D3, L11\\
+D2 & def:adequacy & \Sdef & D1 & Lemma PC, T2\\
+PC & lem:prefixclosed & \Sdone & D1, D2 & T2\\
+D3 & def:rosi & \Sdef & D1 & T1, T2, T5\\
+T1 & thm:verdict & \Sdone & D3, C-T1 & Cor.\ approx.\ verdicts, T21\\
+T2 & thm:monotone & \Sdone & PC, L3, \ref{S:consistent} & (headline)\\
+L3 & lem:locality & \Sdone & C-D5, \ref{S:eval} & T2, T5, T15\\
+L4 & lem:qpast & \Sdone & C-T2, \ref{S:rename} & T5\\
+T5 & thm:convergence & \Sdone & L3, L4, C-T3, \ref{S:nonempty} & Def.\ TTV\\
+TTV & def:ttv & \Sdef & T5 & RQ1\\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Section 4: exact computation}}\\
+L6 & lem:param & \Ssketch & C-A3 & T7\\
+T7 & thm:exact & \Stodo & L6, \alg{EliminateByInf}, L13, C-A3 & RQ2\\
+C8 & conj:hard & \Sopen & --- & ---\\
+R9 & rem:open & \Sopen & --- & ---\\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Section 5: approximation}}\\
+D10 & def:envelope & \Sdef & & L11, T15, T16, T18\\
+L11 & lem:containment & \Sdone & D1, D10 & T14, T18\\
+D12 & def:interval & \Sdef & D10 & T14, T15, T16, T20\\
+T14 & thm:approx-sound & \Ssketch & D12, L11 & Cor., P17, T18, T21\\
+Cor. & (unlabelled, l.~710) & \Stodo\ (trivial) & T14, T1 & T21\\
+T15 & thm:observed & \Sdone & L3 (H), D10, D12 & T21\\
+T16 & thm:approx-mono & \Ssketch & D10, D12, \ref{S:consistent} & T21\\
+L13 & lem:exchange & \Sdone & --- & P17, T7, T18\\
+P17 & prop:sources & \Stodo & L13, D12, T14 & C19, RQ2\\
+Pol. & def:polarity & \Sdef & & T18\\
+T18 & thm:polarity & \Ssketch & Pol., L11, T14, (L13) & Cor.\ two-trace\\
+Cor. & cor:twotrace & \Stodo & T18, C-T3 & RQ3\\
+C19 & conj:tight & \Sopen & --- & ---\\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Section 6: algorithms}}\\
+T20 & thm:interval-alg & \Stodo & C-A3, \alg{PlpMinimize} & T21\\
+T21 & thm:online & \Ssketch & T20, T14, T15, T16, C-T3 & (headline)\\
+\bottomrule
+\end{longtable}
+\endgroup
+
+% =====================================================================
+\section{Proof skeletons}
+\label{sec:skeletons}
+
+Each entry gives the goal, the steps of the proof in order, the idea that
+carries it, and what is missing. For items marked \Sdone\ the skeleton
+summarizes the written proof.
+
+% ---------------------------------------------------------------------
+\subsection{Thread (A): semantics}
+
+\paragraph{Lemma PC (prefix-closure), l.~279. \Sdone}
+\goal{$\Comp_{T'} \subseteq \Comp_T$ for $T' > T$, given \ref{S:consistent}.}
+\begin{enumerate}[nosep]
+  \item Take $w'' \in \Comp_{T'}$; view it from $T$ by prepending the
+        observed piece on $[T, T']$.
+  \item $\Lip$: check value bounds piecewise; slope bound across the
+        junction by the triangle inequality through $T'$.
+  \item $\Step$: concatenate observed samples with $u'$; every box and
+        jump constraint involves either two observed entries or two entries
+        of $u'$ (the junction pair is observed).
+\end{enumerate}
+\idea{The junction point $T'$ belongs to both halves, so constraints never
+straddle it unpaired.}
+\gap{For $\Step$ the lemma holds only for the time-invariant family
+$U_T$; a general family needs the concatenation condition stated at the
+end of the proof. Decide whether to state that condition as part of D2.}
+
+\paragraph{T1 (verdict soundness), l.~345. \Sdone}
+\begin{enumerate}[nosep]
+  \item $\rob(w',t,\varphi) \ge \lo_T(t) > 0$ for every $w' \in \Comp_T$
+        (definition of $\inf$).
+  \item Apply C-T1 to $w'$. Dually for $\up_T$.
+  \item Adequacy puts the produced trace among the $w'$.
+\end{enumerate}
+
+\paragraph{L3 (locality), l.~388. \Sdone}
+\begin{enumerate}[nosep]
+  \item Define admissible valuations (\ref{S:admissible}).
+  \item Property (H): every admissible read lands in
+        $W = [t - \Hm, t + \Hp]$, from C-D5.
+  \item Induction on terms: reads agree on $W$.
+  \item Induction on formulas: $-$, $\max$, $\sup$ of equal arguments.
+  \item Definedness agrees because every read lands in $W$.
+\end{enumerate}
+\idea{(H) is the only place where the horizons enter; everything else is
+congruence.}
+\gap{T2's proof uses L3, but L3 appears after T2. Move L3 before T2.}
+
+\paragraph{T2 (monotone refinement), l.~364. \Sdone}
+\begin{enumerate}[nosep]
+  \item Lemma PC gives $\Comp_{T'} \subseteq \Comp_T$.
+  \item $\inf$ over a subset is larger, $\sup$ is smaller.
+  \item L3: the longer domain of completions in $\Comp_{T'}$ is irrelevant.
+\end{enumerate}
+\gap{Put \ref{S:consistent} in the statement.}
+
+\paragraph{L4 (quantitative pastification), l.~440. \Sdone}
+\begin{enumerate}[nosep]
+  \item Rename bound variables (\ref{S:rename}); $\Past_h$ commutes with
+        every connective.
+  \item Term identity (as in C-T2), by induction on terms.
+  \item Formula identity by induction; for $\exists x$, use
+        $(\nu[x\leftarrow a])' = \nu'[x \leftarrow a]$ since $x \ne t$.
+\end{enumerate}
+\idea{The identity holds for every $h$; $h \ge \Hp$ is only needed to make
+the result past-time, which C-T3 requires.}
+
+\paragraph{T5 (convergence), l.~490. \Sdone}
+\begin{enumerate}[nosep]
+  \item $T \ge t + \Hp$ and \ref{S:eval} give $W \subseteq [0, T]$, so
+        every completion agrees with $w$ on $W$.
+  \item L3: all completions have the same robustness; \ref{S:nonempty}
+        makes the set a singleton, so $\lo_T = \up_T = \rob(w,t,\varphi)$.
+  \item L4 with $h = \Hp$, then C-T3: this is the pastified monitor's
+        output at $t + \Hp$.
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\subsection{Thread (B): exact computation for step completions}
+
+\paragraph{L6 (finite parametrization), l.~532. \Ssketch}
+\goal{Under $\Step_T(U)$, $\rob(w',t,\varphi) = R(t,u)$, a piecewise-affine
+function on finitely many polyhedra, and \alg{FormulaRobust} computes it
+when future pieces are $\{T + j\Delta \le t_f < T + (j+1)\Delta,\ v_f =
+u_{f,j}\}$ with $u$ as parameters.}
+\begin{enumerate}[nosep]
+  \item Future pieces are linear in $(t_f, v_f, u)$; check that this is
+        the input format C-A3 assumes.
+  \item Walk through the correctness lemmas of C-A3 for \alg{Term},
+        \alg{FormulaRobust}, \alg{EliminateBySup}, \alg{PlpMaximize},
+        adding $u$ to the parameter set $Y$.
+  \item Re-check the two steps flagged in the draft: dominated-point
+        removal (their Alg.~4, line~8) and normalization.
+\end{enumerate}
+\idea{Step completions keep everything in linear arithmetic; linear
+interpolation would not (Remark after L6).}
+\gap{All of step 2. The claim is plausible but is the main dependence on
+the internals of [C].}
+
+\paragraph{\alg{EliminateByInf} (specification needed), l.~582. \Stodo}
+\begin{enumerate}[nosep]
+  \item Define \alg{PlpMinimize}: the minimum of $\alpha x + \beta$ is at
+        the lower bound if $\alpha > 0$, at the upper bound if
+        $\alpha < 0$; an unbounded side gives $-\infty$.
+  \item Dominated-point removal keeps minima.
+  \item Correctness: mirror the \alg{PlpMaximize} proof of C-A3, or
+        derive it from $\inf g = -\sup(-g)$ applied to the negated
+        robustness polyhedra.
+\end{enumerate}
+\idea{The reduction $\inf g = -\sup(-g)$ may make this a corollary
+rather than a new proof, if negation of a piecewise-affine encoding is
+available (it is: it is the $\neg$ case of \alg{FormulaRobust}).}
+
+\paragraph{T7 (correctness of A1), l.~588. \Stodo}
+\goal{A1 returns $\lo_T$ and $\up_T$ for $\Step_T(U)$.}
+\begin{enumerate}[nosep]
+  \item L6: after line 4 of A1, $(P, v)$ encodes $R(t,u)$ on
+        $P_d \sqcap U$.
+  \item $\up_T(t) = \sup_{u \in U} R(t,u)$ and
+        $\lo_T(t) = \inf_{u \in U} R(t,u)$, by D3 and the bijection
+        between step completions and points of $U$.
+  \item Eliminating the $u_{f,j}$ one at a time is correct because the
+        iterated supremum (infimum) equals the joint one (L13, equality
+        cases). Coupling in $U$ is harmless: the constraints of $U$ sit in
+        the polyhedra, so each elimination is over the current slice.
+  \item Correctness of each elimination: C-A3 for $\sup$,
+        \alg{EliminateByInf} for $\inf$.
+\end{enumerate}
+\gap{Steps 1 and 4 inherit the gaps of L6 and \alg{EliminateByInf}.
+Step 3 is not in the draft and should be written; it settles the TODO
+``justify sequential elimination over a coupled $U$''.}
+
+\paragraph{C8 (hardness), R9 (open cases). \Sopen}
+Not on the critical path. If no 3-SAT reduction is found, move C8 to
+future work.
+
+% ---------------------------------------------------------------------
+\subsection{Thread (C): envelope approximation}
+
+\paragraph{L11 (envelope containment), l.~641. \Sdone}
+\begin{enumerate}[nosep]
+  \item $\Lip$: value bounds and the Lipschitz condition from $g_f(T)$.
+  \item $\Step$: telescoping sum of jumps, $j$ jumps fit in time
+        $\ge j\Delta$.
+  \item Piecewise-linear: such a completion lies in $\Lip_T$; reduce to
+        step~1.
+\end{enumerate}
+
+\paragraph{T14 (soundness of the approximation), l.~695. \Ssketch}
+\goal{For every completion $w'$ inside the envelopes, every $\nu$ and every
+subformula $\psi$, $\lohat(\nu,\psi) \le \rob(w',\nu,\psi) \le
+\uphat(\nu,\psi)$; hence $\lohat \le \lo \le \up \le \uphat$ on $\Lip_T$.}
+\begin{enumerate}[nosep]
+  \item Fix $w'$. Induction on $\psi$, both inequalities at once.
+  \item Atom: the read values of $w'$ are one admissible choice in D12,
+        so the true value lies between the min and the max.
+  \item $\neg$: negation swaps the bounds; this is why both inequalities
+        must be proved together.
+  \item $\lor$, $\exists$: $\max$ and $\sup$ are monotone in each argument.
+  \item Take $\inf_{w'}$ and $\sup_{w'}$ over $\Lip_T$; L11 says every
+        $w' \in \Lip_T$ is inside the envelopes.
+\end{enumerate}
+\gap{Write it out (short). State what ``inside the envelopes'' means
+(every read at time $s > T$ lands in $\Env^T_f$, reads at $s \le T$ equal
+$w$). Under \ref{S:eval} no read is before $0$, so definedness needs no
+case.}
+
+\paragraph{Corollary (approximate verdicts), l.~710. \Stodo, trivial}
+T14 gives $\lohat \le \lo$ and $\up \le \uphat$; then T1. One line.
+
+\paragraph{T15 (exactness on observed windows), l.~716. \Sdone}
+\begin{enumerate}[nosep]
+  \item (H) of L3: every admissible read is at a time $\le T$.
+  \item On $[0,T]$ the relational representation contains only the
+        observed pieces ($\Env^T_f$ starts after $T$), so each read has
+        exactly one value.
+  \item Induction: every clause of D12 collapses to the corresponding
+        clause of D\,(robustness).
+\end{enumerate}
+
+\paragraph{T16 (monotonicity of the approximation), l.~750. \Ssketch}
+\goal{Under \ref{S:consistent}, $[\lohat_{T'}, \uphat_{T'}] \subseteq
+[\lohat_T, \uphat_T]$.}
+\begin{enumerate}[nosep]
+  \item (i) The relational representation shrinks: observed values on
+        $(T, T']$ lie in $\Env^T_f$ (consistency), and
+        $\Env^{T'}_f \subseteq \Env^T_f$ by the triangle inequality
+        through $\sem{f}_w(T')$.
+  \item (ii) Induction on $\psi$: if every read's set of allowed values
+        shrinks, then $\lohat$ does not decrease and $\uphat$ does not
+        increase.
+        Atom: $\min$ over a subset is larger, $\max$ smaller.
+        $\neg$: swaps the two claims, so prove them together.
+        $\lor$, $\exists$: $\max$ and $\sup$ are monotone.
+\end{enumerate}
+\gap{(ii) is marked TODO in the draft; the steps above are the full
+argument. Note that (i) also needs $m_f \le \sem{f}_w(T') \le M_f$, which
+is part of \ref{S:consistent}.}
+
+\paragraph{L13 (exchange), l.~766. \Sdone}
+Equalities for $\min$/$\inf_a$ with $\inf_{w'}$; inequalities for
+$\max$/$\sup_a$; duals by negation; strictness by a two-point example.
+
+\paragraph{P17 (sources of imprecision), l.~819. \Stodo}
+\goal{The gap between $[\lohat,\uphat]$ and $[\lo,\up]$ comes only from
+(i) exchange at $\lor/\exists$ (resp.\ $\land/\forall$), (ii) independent
+choice for repeated reads of one unknown value, (iii) the pointwise
+envelope forgetting Lipschitz coupling.}
+\begin{enumerate}[nosep]
+  \item Reformulate as a precise statement. Suggested form: define three
+        intermediate semantics, each removing one source, and show the
+        chain
+        \[
+        \lohat \overset{\text{(iii)}}{\le} \lohat_{\mathrm{c}}
+        \overset{\text{(ii)}}{\le} \lohat_{\mathrm{cs}}
+        \overset{\text{(i)}}{\le} \lo ,
+        \]
+        where $\lohat_{\mathrm{c}}$ keeps the Lipschitz coupling between
+        read times and $\lohat_{\mathrm{cs}}$ also forces repeated reads
+        of one time to share a value,
+        with equality at the last step when (i) does not occur.
+  \item The last step: compare the recursion of D12 with the exact
+        $\inf_{w'}$ of D\,(robustness) clause by clause; L13 gives
+        equality at $\land$, $\forall$, $\neg$ (after swapping) and
+        inequality only at $\lor$, $\exists$.
+  \item Give the two examples listed in the draft (l.~830) to show each
+        source occurs.
+\end{enumerate}
+\gap{As written, ``arises only from'' is not a mathematical statement.
+Either make it one (step 1) or downgrade P17 to a remark supported by the
+examples.}
+
+\paragraph{T18 (single-polarity exactness), l.~844. \Ssketch}
+\goal{For single-polarity $\varphi$ and $\Lip_T$ (including $L = \infty$):
+$\lohat = \lo = \rob(g^-, t, \varphi)$ and $\uphat = \up = \rob(g^+, t,
+\varphi)$.}
+\begin{enumerate}[nosep]
+  \item Monotonicity: $\rob$ is non-decreasing in each positive read and
+        non-increasing in each negative read (induction; $\neg$ flips
+        polarity, $\max$ and $\sup$ preserve monotonicity).
+  \item $g^- \in \Lip_T$: it is the lower (resp.\ upper) edge of the
+        envelope, clamped to the box, and is $L_f$-Lipschitz with
+        $g^-(T) = \sem{f}_w(T)$.
+  \item Atom: the minimum over envelope values puts every positive read
+        on the lower edge and every negative read on the upper edge; this
+        is exactly the read value of $g^-$. So $\lohat = \rob(g^-)$ at
+        atoms.
+  \item Induction through $\lor$, $\exists$: since one completion $g^-$
+        attains the infimum for \emph{every} subformula and \emph{every}
+        valuation simultaneously, the inequalities of L13 become
+        equalities. Hence $\lohat(\nu,\varphi) = \rob(g^-,\nu,\varphi)$.
+  \item Sandwich: $\lohat = \rob(g^-) \ge \lo \ge \lohat$ (the middle by
+        step 2, the right by T14). Dually for $g^+$.
+\end{enumerate}
+\idea{Step 4: a single worst-case completion removes source (i) of P17;
+single polarity removes source (ii); the extreme envelope edges are
+themselves Lipschitz, which removes source (iii).}
+\gap{(a) $L = \infty$: $g^-$ jumps at $T$; check that $\Lip_T$ with
+$L = \infty$ allows this ($g_f(T)$ fixed, no continuity required) and that
+the infimum is attained, not only approached. (b) Reads at times $\le T$
+are fixed and do not interfere with step 3. (c) Polarity is per signal,
+so a signal read with both polarities in different branches is excluded;
+say so in the statement.}
+
+\paragraph{Corollary (two-trace evaluation), l.~863. \Stodo}
+T18 reduces $\lo, \up$ to $\rob(g^\mp, t, \varphi)$; $g^\mp$ are
+piecewise-linear, so C-T3 (via L4) computes them. Needs a remark that
+$g^\mp$ fits the monitor's input format (breakpoints where the clamp
+starts need not be on the sampling grid).
+
+\paragraph{C19 (tightness beyond polarity). \Sopen}
+Natural target: hypotheses that exclude sources (i)--(iii) of P17
+separately. Depends on P17 being made precise.
+
+% ---------------------------------------------------------------------
+\subsection{Thread (D): algorithms}
+
+\paragraph{T20 (correctness of A2), l.~940. \Stodo}
+\goal{\alg{IntervalRobust} returns polyhedra encoding $(\lohat,\uphat)$
+of D12.}
+\begin{enumerate}[nosep]
+  \item Invariant: the output is a list of polyhedra over
+        $(t, \text{bound vars}, v_\ell, v_\upsilon)$, functional in
+        $(v_\ell, v_\upsilon)$, and on each point it equals
+        $(\lohat, \uphat)$.
+  \item Atom (lines 2--4): \alg{Term} may return a relation in which $v$
+        is only bounded; \alg{PlpMinimize} and \alg{PlpMaximize} on $v$ give
+        the tightest affine lower/upper bounds, which are the $\min$ and
+        $\max$ of D12.
+  \item $\neg$ (line 7): swap and negate.
+  \item $\lor$ (line 9): the four-way case split computes both $\max$'s
+        independently.
+  \item $\exists$ (lines 11--13): project out the other variable and run
+        \alg{EliminateBySup} on each; this matches D12, which takes the
+        two suprema separately.
+  \item Each step: extend the corresponding C-A3 lemma to two robustness
+        variables.
+\end{enumerate}
+\gap{All of it. Step 2 needs the correctness of \alg{PlpMinimize}
+(shared with \alg{EliminateByInf} of thread (B): prove once, use twice).
+Step 5 needs a check that projection commutes with the case split
+inside \alg{EliminateBySup}.}
+
+\paragraph{T21 (online correctness and cost), l.~985. \Ssketch}
+\begin{enumerate}[nosep]
+  \item Output equals $(\lohat_T(t), \uphat_T(t))$: T20 applied to the
+        current relational representation.
+  \item Frozen verdicts are sound: T14 and the Corollary (then T1).
+  \item Frozen verdicts are final: T16, under \ref{S:consistent}; when
+        the loop reports ``assumption violated'' no finality is claimed.
+  \item Removing a segment ending at or before $T - \Hp$ loses nothing:
+        T15 (the value is exact and no longer changes).
+  \item Dropping signal pieces before $T - \Hp - \Hm$ is safe: L3.
+  \item Cost: at most $\lceil \Hp/\Delta \rceil$ pending segments, one
+        call of A2 each. Memory: follow C-T3.
+\end{enumerate}
+\gap{Step 5 (L3) is used but not cited in the sketch. Memory bound not
+done. The output format (per-segment intervals versus verdict events)
+is undecided and changes what ``outputs'' means in step 1.}
+
+% =====================================================================
+\section{Critical path}
+\label{sec:critical}
+
+Ordered by how many headline claims each item blocks.
+
+\begin{enumerate}[label=\arabic*.]
+  \item \textbf{\alg{PlpMinimize} correctness.} Blocks T7 and T20, hence
+        threads (B) and (D). Try the reduction $\inf = -\sup(-\cdot)$
+        first.
+  \item \textbf{T14 written out.} Blocks the Corollary, T18 and T21.
+        Short.
+  \item \textbf{T16 part (ii).} Blocks T21 (finality of verdicts). Short;
+        the argument is in Sect.~\ref{sec:skeletons}.
+  \item \textbf{T20.} Blocks T21. Depends on item 1.
+  \item \textbf{L6, then T7.} Blocks thread (B) only; add the
+        iterated-infimum step from L13.
+  \item \textbf{T18 gaps (a)--(c).} Blocks Cor.\ two-trace, which the
+        experiments (RQ2, RQ3) use.
+  \item \textbf{P17: decide statement or remark.} Blocks nothing
+        downstream except C19.
+  \item \textbf{Housekeeping.} Move L3 before T2; add \ref{S:consistent}
+        to T2 and T16; add \ref{S:nonempty} to T5; drop the ``reads before
+        $0$'' clause of D3 or keep it with a note that \ref{S:eval} makes
+        it vacuous.
+\end{enumerate}
+
+\noindent Items 2, 3 and 8 can be done in an afternoon and finish
+threads (A) and most of (C). Items 1 and 4 are the substantial
+remaining work and are where the paper depends on the internals of [C].
+
+\bigskip
+\noindent\textbf{Reference.}
+[C] / [CHSY26]: M.~Chalupa, T.~A. Henzinger, N.~E. Sara\c{c}, E.~Yu.
+Quantitative monitoring of signal first-order logic. arXiv:2603.00728,
+2026.
+
+\end{document}
